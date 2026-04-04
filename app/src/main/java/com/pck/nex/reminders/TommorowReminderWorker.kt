@@ -28,23 +28,25 @@ class TomorrowReminderWorker(
         val now = LocalDateTime.now()
         val minutesNow = now.hour * 60 + now.minute
 
-        // Only fire around/after the target time (this runs every ~15 min)
+        // Only run AFTER configured time
         if (minutesNow < minuteOfDay) return Result.success()
 
-        val tomorrow = LocalDate.now().plusDays(1)
+        val app = applicationContext as com.pck.nex.NeXApp
+        val repo = app.dayRepo
 
-        // TODO: Replace this with a real DB check once Room is added.
-        // For now, pretend "tomorrow’s Day does not exist" to demonstrate:
-        val tomorrowExists = false
+        val today = LocalDate.now()
 
-        if (!tomorrowExists) {
+        val tasks = repo.uncheckedTasksForToday(today)
+
+        if (tasks.isNotEmpty()) {
             NotificationUtils.notifyReminder(
                 applicationContext,
-                NOTIF_ID,
-                "Plan tomorrow’s tasks",
-                "Tap to create your list for ${tomorrow.toString()}."
+                900002,
+                "Finish your tasks",
+                "Try to finish your tasks."
             )
         }
+
         return Result.success()
     }
 }

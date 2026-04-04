@@ -27,7 +27,7 @@ class NeXApp : Application() {
         /* -------------------------------
          * Notifications
          * ------------------------------- */
-        NotificationUtils.createChannels(this)
+      NotificationUtils.createChannels(this)
 
         val work = PeriodicWorkRequestBuilder<TomorrowReminderWorker>(
             15, TimeUnit.MINUTES

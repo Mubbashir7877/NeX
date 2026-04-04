@@ -48,7 +48,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_below="@id/w_header"
+        android:layout_above="@id/w_add"
         android:layout_marginTop="10dp"
+        android:layout_marginBottom="10dp"
         android:divider="@android:color/transparent"
         android:dividerHeight="8dp"
         android:scrollbars="vertical"/>
@@ -58,11 +60,23 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_below="@id/w_header"
+        android:layout_above="@id/w_add"
         android:layout_marginTop="16dp"
         android:gravity="center"
         android:text="All tasks complete"
         android:textColor="#222222"
         android:textSize="14sp"
         android:visibility="gone"/>
+
+    <TextView
+        android:id="@+id/w_add"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_alignParentBottom="true"
+        android:background="@drawable/widget_panel_round"
+        android:gravity="center"
+        android:text="+ Add Task"
+        android:textColor="#D9FFFFFF"
+        android:textSize="16sp"/>
 
 </RelativeLayout>

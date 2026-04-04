@@ -21,6 +21,8 @@ class NeXTodayWidgetProvider : AppWidgetProvider() {
         appWidgetIds.forEach { id ->
             updateOne(context, appWidgetManager, id)
         }
+
+
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -105,6 +107,12 @@ class NeXTodayWidgetProvider : AppWidgetProvider() {
 
         appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.w_list)
         appWidgetManager.updateAppWidget(appWidgetId, views)
+
+
+        views.setOnClickPendingIntent(
+            R.id.w_add,
+            pendingOpenAddTask(context)
+        )
     }
 
     private fun pendingOpenApp(context: Context): PendingIntent {
@@ -124,6 +132,18 @@ class NeXTodayWidgetProvider : AppWidgetProvider() {
         return PendingIntent.getBroadcast(
             context,
             reqCode,
+            i,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun pendingOpenAddTask(context: Context): PendingIntent {
+        val i = Intent(context, AddTaskActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        return PendingIntent.getActivity(
+            context,
+            888,
             i,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

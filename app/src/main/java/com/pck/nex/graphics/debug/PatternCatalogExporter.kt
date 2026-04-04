@@ -25,15 +25,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.ceil
-import kotlin.math.min
 
 /**
  * Hardcoded dev switches.
  * Flip these while coding.
  */
 object PatternCatalogConfig {
-    const val ENABLE_EXPORT = false
-    val TEST_SINGLE_PATTERN_ID: Int? = 13 // e.g. 11 for WAVES; null = all
+    const val ENABLE_EXPORT = true
+    val TEST_SINGLE_PATTERN_ID: Int? = 15 // e.g. 11 for WAVES; null = all
     const val TILE_SIZE_PX = 360
     const val COLUMNS = 4
     const val SEED = 1234L

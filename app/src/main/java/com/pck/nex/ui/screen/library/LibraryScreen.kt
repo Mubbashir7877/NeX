@@ -1,21 +1,56 @@
 package com.pck.nex.ui.screen.library
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.pck.nex.NeXApp
+import com.pck.nex.data.prefs.PrefsDataStore
 import com.pck.nex.data.repo.DayRepository
 import com.pck.nex.graphics.NexBackgroundCanvas
 import com.pck.nex.graphics.PatternType
@@ -25,12 +60,11 @@ import com.pck.nex.ui.components.BottomDockBar
 import com.pck.nex.ui.components.DockTab
 import com.pck.nex.ui.components.LibrarySettingsOverlay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-
-
 fun LibraryScreen(
     onOpenDay: (String) -> Unit,
     onArchive: () -> Unit = {},
@@ -40,9 +74,9 @@ fun LibraryScreen(
     val app = context.applicationContext as NeXApp
     var currentTab by remember { mutableStateOf(DockTab.LIBRARY) }
     val dayRepo = app.dayRepo
-    val templateRepo = app.templateRepo
 
     val scope = rememberCoroutineScope()
+    val prefs = remember { PrefsDataStore(context) }
 
     val matteGray = Color(0xFFE6E6E6)
     val ui = UiColors(
@@ -56,6 +90,51 @@ fun LibraryScreen(
 
     var sort by remember { mutableStateOf(DayRepository.LibrarySort.NEWEST_TO_OLDEST) }
     val days by dayRepo.libraryDays(sort).collectAsState(initial = emptyList())
+    val libraryBackgroundUri by prefs.libraryBackgroundUri.collectAsState(initial = null)
+
+    val today = LocalDate.now()
+    var todayLibraryDay by remember { mutableStateOf<DayRepository.LibraryDay?>(null) }
+
+    LaunchedEffect(days) {
+        val hasToday = days.any { it.date == today }
+
+        todayLibraryDay = if (hasToday) {
+            null
+        } else {
+            val todayDay = dayRepo.getOrCreate(today)
+            DayRepository.LibraryDay(
+                date = today,
+                backgroundSeed = todayDay.backgroundSeed,
+                backgroundType = todayDay.backgroundType,
+                taskCount = 0
+            )
+        }
+    }
+
+    val displayDays = remember(days, todayLibraryDay, sort) {
+        val merged = buildList {
+            addAll(days)
+            todayLibraryDay?.let { add(it) }
+        }
+
+        val deduped = merged
+            .groupBy { it.date }
+            .map { it.value.first() }
+
+        when (sort) {
+            DayRepository.LibrarySort.NEWEST_TO_OLDEST ->
+                deduped.sortedByDescending { it.date }
+
+            DayRepository.LibrarySort.OLDEST_TO_NEWEST ->
+                deduped.sortedBy { it.date }
+
+            DayRepository.LibrarySort.TASKS_MOST_TO_LEAST ->
+                deduped.sortedWith(
+                    compareByDescending<DayRepository.LibraryDay> { it.taskCount }
+                        .thenByDescending { it.date }
+                )
+        }
+    }
 
     val snack = remember { SnackbarHostState() }
     var expanded by remember { mutableStateOf(false) }
@@ -67,17 +146,52 @@ fun LibraryScreen(
         DayRepository.LibrarySort.TASKS_MOST_TO_LEAST -> "Tasks"
     }
 
+    val pickImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+                // Some providers may not grant persistable permission; ignore safely.
+            }
+
+            scope.launch {
+                prefs.setLibraryBackgroundUri(uri.toString())
+                snack.showSnackbar("Library background updated")
+            }
+        }
+        showSettings = false
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(matteGray)
     ) {
+        if (!libraryBackgroundUri.isNullOrBlank()) {
+            AsyncImage(
+                model = libraryBackgroundUri,
+                contentDescription = "Library background",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White.copy(alpha = 0.30f))
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(14.dp)
         ) {
-            // ───── TOP BAR ─────
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -90,7 +204,6 @@ fun LibraryScreen(
                 )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-
                     ExposedDropdownMenuBox(
                         expanded = expanded,
                         onExpandedChange = { expanded = !expanded }
@@ -144,7 +257,6 @@ fun LibraryScreen(
 
                     Spacer(Modifier.width(8.dp))
 
-                    // ⚙️ SETTINGS BUTTON
                     Surface(
                         modifier = Modifier
                             .size(44.dp)
@@ -165,9 +277,7 @@ fun LibraryScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // ───── GRID ─────
             if (currentTab == DockTab.LIBRARY) {
-
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
                     modifier = Modifier
@@ -177,7 +287,7 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 90.dp)
                 ) {
-                    items(days, key = { it.date.toString() }) { d ->
+                    items(displayDays, key = { it.date.toString() }) { d ->
                         DayTile(
                             dateIso = d.date.toString(),
                             seed = d.backgroundSeed,
@@ -187,16 +297,11 @@ fun LibraryScreen(
                         )
                     }
                 }
-
             } else {
-
                 TemplateLibraryScreen()
-
             }
-
         }
 
-        // ───── FLOATING DOCK ─────
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -212,7 +317,6 @@ fun LibraryScreen(
                 },
                 onTemplate = { currentTab = DockTab.TEMPLATE }
             )
-
         }
 
         SnackbarHost(
@@ -222,12 +326,11 @@ fun LibraryScreen(
                 .padding(bottom = 80.dp)
         )
 
-        // ───── SETTINGS OVERLAY ─────
         if (showSettings) {
             LibrarySettingsOverlay(
                 ui = ui,
                 onPickBackground = {
-                    // next step: image picker + persistence
+                    pickImageLauncher.launch(arrayOf("image/*"))
                 },
                 onDismiss = { showSettings = false }
             )
@@ -244,7 +347,7 @@ private fun DayTile(
     onClick: () -> Unit
 ) {
     val isFuture = runCatching {
-        java.time.LocalDate.parse(dateIso).isAfter(java.time.LocalDate.now())
+        LocalDate.parse(dateIso).isAfter(LocalDate.now())
     }.getOrDefault(false)
 
     val bg = if (isFuture) {
@@ -259,7 +362,7 @@ private fun DayTile(
     }
 
     val dateLabel = runCatching {
-        val d = java.time.LocalDate.parse(dateIso)
+        val d = LocalDate.parse(dateIso)
         d.format(DateTimeFormatter.ofPattern("MMM d"))
     }.getOrDefault(dateIso)
 
@@ -302,6 +405,4 @@ private fun DayTile(
             )
         }
     }
-
-
 }

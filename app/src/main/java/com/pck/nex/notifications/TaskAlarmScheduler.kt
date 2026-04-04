@@ -33,7 +33,12 @@ object TaskAlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val epochMillis = triggerAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val adjustedTrigger = triggerAt.minusMinutes(30)
+
+        val epochMillis = adjustedTrigger
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
 
         try {
             val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
