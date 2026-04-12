@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -71,7 +72,6 @@ fun TemplateLibraryScreen(
     templates: List<Template>,
     tasksForSelected: List<TemplateTask>,
     selectedTemplateId: String?,
-
     onSelectTemplate: (String) -> Unit,
     onCreateTemplate: (String) -> Unit,
     onRenameTemplate: (String, String) -> Unit,
@@ -113,17 +113,21 @@ fun TemplateLibraryScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             "Template Library",
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+
                         Badge(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -132,9 +136,16 @@ fun TemplateLibraryScreen(
                         }
                     }
 
+                    Spacer(Modifier.width(12.dp))
+
                     Button(
                         onClick = { showCreateDialog = true },
+                        modifier = Modifier.height(48.dp),
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            horizontal = 16.dp,
+                            vertical = 0.dp
+                        ),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
                         )
@@ -145,7 +156,10 @@ fun TemplateLibraryScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Create")
+                        Text(
+                            text = "Create",
+                            maxLines = 1
+                        )
                     }
                 }
 
@@ -383,7 +397,9 @@ fun TemplateLibraryScreen(
                         OutlinedTextField(
                             value = taskInput,
                             onValueChange = { taskInput = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp, max = 56.dp),
                             placeholder = { Text("Enter Task") },
                             shape = RoundedCornerShape(12.dp),
                             singleLine = true,
@@ -407,7 +423,11 @@ fun TemplateLibraryScreen(
                             enabled = taskInput.trim().isNotEmpty(),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .height(48.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                horizontal = 16.dp,
+                                vertical = 0.dp
+                            )
                         ) {
                             Icon(
                                 Icons.Default.Add,
@@ -415,7 +435,10 @@ fun TemplateLibraryScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Add Task")
+                            Text(
+                                "Add Task",
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -557,7 +580,9 @@ fun TemplateLibraryScreen(
                         placeholder = { Text("e.g., Morning Routine") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp, max = 56.dp)
                     )
                 }
             },
@@ -572,17 +597,27 @@ fun TemplateLibraryScreen(
                         showCreateDialog = false
                     },
                     enabled = nameInput.trim().isNotEmpty(),
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Create")
+                    Text("Create", maxLines = 1)
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { showCreateDialog = false },
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", maxLines = 1)
                 }
             }
         )
@@ -607,7 +642,9 @@ fun TemplateLibraryScreen(
                         label = { Text("New name") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp, max = 56.dp)
                     )
                 }
             },
@@ -622,17 +659,27 @@ fun TemplateLibraryScreen(
                         showRenameDialog = false
                     },
                     enabled = newNameInput.trim().isNotEmpty(),
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Save")
+                    Text("Save", maxLines = 1)
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { showRenameDialog = false },
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", maxLines = 1)
                 }
             }
         )
@@ -662,20 +709,30 @@ fun TemplateLibraryScreen(
                         onDeleteTemplate(selectedTemplateId!!)
                         showDeleteDialog = false
                     },
+                    modifier = Modifier.height(48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
                     ),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Delete")
+                    Text("Delete", maxLines = 1)
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { showDeleteDialog = false },
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", maxLines = 1)
                 }
             }
         )
@@ -709,12 +766,17 @@ fun TemplateLibraryScreen(
                         showDeleteTaskDialog = false
                         taskToDelete = null
                     },
+                    modifier = Modifier.height(48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
                     ),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Delete")
+                    Text("Delete", maxLines = 1)
                 }
             },
             dismissButton = {
@@ -723,9 +785,14 @@ fun TemplateLibraryScreen(
                         showDeleteTaskDialog = false
                         taskToDelete = null
                     },
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", maxLines = 1)
                 }
             }
         )
