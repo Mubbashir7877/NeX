@@ -36,16 +36,19 @@ class NeXTodayWidgetProvider : AppWidgetProvider() {
                 refreshAll(context)
             }
 
-            ACTION_REFRESH,
-            Intent.ACTION_DATE_CHANGED,
-            Intent.ACTION_TIME_CHANGED,
-            Intent.ACTION_TIMEZONE_CHANGED -> {
-                // Pick a new random background seed for today
+            ACTION_REFRESH_BACKGROUND -> {
                 val today = LocalDate.now()
                 val newSeed = System.currentTimeMillis()
                 val newType = (newSeed % PatternType.entries.size).toInt()
                 val app = context.applicationContext as NeXApp
                 runBlocking { app.dayRepo.updateBackground(today, newSeed, newType) }
+                refreshAll(context)
+            }
+
+            ACTION_REFRESH,
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> {
                 refreshAll(context)
             }
         }
@@ -78,7 +81,7 @@ class NeXTodayWidgetProvider : AppWidgetProvider() {
 
         views.setOnClickPendingIntent(
             R.id.w_refresh,
-            pendingBroadcast(context, ACTION_REFRESH, reqCode = 100 + appWidgetId)
+            pendingBroadcast(context, ACTION_REFRESH_BACKGROUND, reqCode = 100 + appWidgetId)
         )
 
         views.setOnClickPendingIntent(
@@ -144,6 +147,7 @@ class NeXTodayWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.pck.nex.widget.ACTION_REFRESH"
+        const val ACTION_REFRESH_BACKGROUND = "com.pck.nex.widget.ACTION_REFRESH_BACKGROUND"
         const val ACTION_WIDGET_TASK = "com.pck.nex.widget.ACTION_WIDGET_TASK"
 
         const val EXTRA_TASK_ID = "extra_task_id"

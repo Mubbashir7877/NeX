@@ -43,6 +43,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.pck.nex.widget.ACTION_REFRESH" />
+                <action android:name="com.pck.nex.widget.ACTION_REFRESH_BACKGROUND" />
                 <action android:name="com.pck.nex.widget.ACTION_WIDGET_TASK" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="android.intent.action.TIME_CHANGED" />
