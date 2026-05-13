@@ -47,6 +47,7 @@ class NeXApp : Application() {
             NeXDatabase::class.java,
             "nex.db"
         )
+            .addMigrations(NeXDatabase.MIGRATION_4_5)
             .fallbackToDestructiveMigration()
             .build()
 

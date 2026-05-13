@@ -20,11 +20,9 @@ class NeXWidgetFactory(
     override fun onCreate() {}
 
     override fun onDataSetChanged() {
-        // Called by system; ok to do blocking IO here in RemoteViewsFactory
         val app = context.applicationContext as NeXApp
         val repo = app.dayRepo
         val today = LocalDate.now()
-
         val tasks = runBlocking { repo.uncheckedTasksForToday(today) }
         rows = tasks.map { Row(it.id.toString(), it.title) }
     }
@@ -40,18 +38,29 @@ class NeXWidgetFactory(
         rv.setTextViewText(R.id.w_task_title, row.title)
         rv.setTextViewText(R.id.w_task_check, "☐")
 
-        val fillIn = Intent().apply {
-            action = NeXTodayWidgetProvider.ACTION_TOGGLE_DONE
+        // Full row = toggle done
+        val toggleFillIn = Intent().apply {
             putExtra(NeXTodayWidgetProvider.EXTRA_TASK_ID, row.id)
+            putExtra(NeXTodayWidgetProvider.EXTRA_ACTION, NeXTodayWidgetProvider.ACTION_VALUE_TOGGLE)
         }
+        rv.setOnClickFillInIntent(R.id.w_task_row, toggleFillIn)
 
-        // Set click intent ONLY on the checkbox, not the entire row
-        rv.setOnClickFillInIntent(R.id.w_task_check, fillIn)
+        // Up arrow = shift order up
+        val upFillIn = Intent().apply {
+            putExtra(NeXTodayWidgetProvider.EXTRA_TASK_ID, row.id)
+            putExtra(NeXTodayWidgetProvider.EXTRA_ACTION, NeXTodayWidgetProvider.ACTION_VALUE_SHIFT_UP)
+        }
+        rv.setOnClickFillInIntent(R.id.w_task_up, upFillIn)
+
+        // Down arrow = shift order down
+        val downFillIn = Intent().apply {
+            putExtra(NeXTodayWidgetProvider.EXTRA_TASK_ID, row.id)
+            putExtra(NeXTodayWidgetProvider.EXTRA_ACTION, NeXTodayWidgetProvider.ACTION_VALUE_SHIFT_DOWN)
+        }
+        rv.setOnClickFillInIntent(R.id.w_task_down, downFillIn)
 
         return rv
     }
-
-
 
     override fun getLoadingView(): RemoteViews? = null
 

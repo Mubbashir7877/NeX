@@ -7,5 +7,7 @@ import androidx.room.PrimaryKey
 data class DayEntity(
     @PrimaryKey val date: String, // yyyy-MM-dd
     val backgroundSeed: Long,
-    val backgroundType: Int
+    val backgroundType: Int,
+    val isArchived: Boolean = false,
+    val manuallyRestoredUntil: Long? = null
 )

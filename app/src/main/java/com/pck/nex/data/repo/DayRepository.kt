@@ -23,6 +23,14 @@ class DayRepository(private val dao: DayDao) {
         val date: LocalDate,
         val backgroundSeed: Long,
         val backgroundType: Int,
+        val taskCount: Int,
+        val isRestored: Boolean = false
+    )
+
+    data class ArchivedDay(
+        val date: LocalDate,
+        val backgroundSeed: Long,
+        val backgroundType: Int,
         val taskCount: Int
     )
 
@@ -80,7 +88,13 @@ class DayRepository(private val dao: DayDao) {
     }
 
     suspend fun updateBackground(date: LocalDate, seed: Long, type: Int) {
-        dao.upsertDay(DayEntity(date.toString(), seed, type))
+        val existing = dao.getDay(date.toString())
+        val entity = if (existing != null) {
+            existing.copy(backgroundSeed = seed, backgroundType = type)
+        } else {
+            DayEntity(date.toString(), seed, type)
+        }
+        dao.upsertDay(entity)
     }
 
     fun libraryDays(sort: LibrarySort): Flow<List<LibraryDay>> {
@@ -89,9 +103,24 @@ class DayRepository(private val dao: DayDao) {
             LibrarySort.OLDEST_TO_NEWEST -> dao.libraryDaysOldest()
             LibrarySort.TASKS_MOST_TO_LEAST -> dao.libraryDaysMostTasks()
         }
+        val nowMs = System.currentTimeMillis()
         return flow.map { rows ->
             rows.map { r ->
                 LibraryDay(
+                    date = LocalDate.parse(r.date),
+                    backgroundSeed = r.backgroundSeed,
+                    backgroundType = r.backgroundType,
+                    taskCount = r.taskCount,
+                    isRestored = r.manuallyRestoredUntil != null && r.manuallyRestoredUntil > nowMs
+                )
+            }
+        }
+    }
+
+    fun archivedDays(): Flow<List<ArchivedDay>> =
+        dao.archivedDays().map { rows ->
+            rows.map { r ->
+                ArchivedDay(
                     date = LocalDate.parse(r.date),
                     backgroundSeed = r.backgroundSeed,
                     backgroundType = r.backgroundType,
@@ -99,6 +128,19 @@ class DayRepository(private val dao: DayDao) {
                 )
             }
         }
+
+    suspend fun restoreDay(date: LocalDate) {
+        val until = System.currentTimeMillis() + 24L * 60 * 60 * 1000
+        dao.restoreDay(date.toString(), until)
+    }
+
+    suspend fun archiveDays(dates: List<LocalDate>) {
+        dao.archiveDays(dates.map { it.toString() })
+    }
+
+    suspend fun autoArchiveOldDays(today: LocalDate) {
+        val cutoff = today.minusDays(30).toString()
+        dao.archiveDaysOlderThan(cutoff, System.currentTimeMillis())
     }
 
     suspend fun previousDayWithTasks(fromDate: LocalDate): LocalDate? {
@@ -123,6 +165,18 @@ class DayRepository(private val dao: DayDao) {
 
     suspend fun setTaskDone(taskId: UUID, done: Boolean) {
         dao.setTaskDone(taskId.toString(), done)
+    }
+
+    suspend fun shiftTaskOrder(date: LocalDate, taskId: UUID, delta: Int) {
+        val tasks = dao.getTasksForDayOnce(date.toString())
+        val idx = tasks.indexOfFirst { it.id == taskId.toString() }
+        if (idx < 0) return
+        val swapIdx = idx + delta
+        if (swapIdx < 0 || swapIdx >= tasks.size) return
+        val aOrder = tasks[idx].orderIndex
+        val bOrder = tasks[swapIdx].orderIndex
+        dao.setTaskOrder(tasks[idx].id, bOrder)
+        dao.setTaskOrder(tasks[swapIdx].id, aOrder)
     }
 
     private fun seedForDayStart(date: LocalDate): Long {

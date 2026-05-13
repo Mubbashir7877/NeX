@@ -6,7 +6,6 @@
     android:layout_height="wrap_content"
     android:background="@drawable/widget_panel_round"
     android:padding="10dp">
-    <!-- Note: removed clickable and focusable from root -->
 
     <!-- Visual checkbox (unicode, not real CheckBox) -->
     <TextView
@@ -18,10 +17,36 @@
         android:gravity="center"
         android:text="☐"
         android:textSize="18sp"
-        android:textColor="#D9FFFFFF"
-        android:clickable="true"
-        android:focusable="true" />
-    <!-- Added clickable and focusable here -->
+        android:textColor="#D9FFFFFF" />
+
+    <!-- Up/Down reorder arrows -->
+    <LinearLayout
+        android:id="@+id/w_task_arrows"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentEnd="true"
+        android:layout_centerVertical="true"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/w_task_up"
+            android:layout_width="28dp"
+            android:layout_height="22dp"
+            android:gravity="center"
+            android:text="▲"
+            android:textSize="12sp"
+            android:textColor="#D9FFFFFF" />
+
+        <TextView
+            android:id="@+id/w_task_down"
+            android:layout_width="28dp"
+            android:layout_height="22dp"
+            android:gravity="center"
+            android:text="▼"
+            android:textSize="12sp"
+            android:textColor="#D9FFFFFF" />
+
+    </LinearLayout>
 
     <!-- Task title -->
     <TextView
@@ -29,6 +54,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_toEndOf="@id/w_task_check"
+        android:layout_toStartOf="@id/w_task_arrows"
         android:layout_marginStart="10dp"
         android:layout_centerVertical="true"
         android:text="Task title"

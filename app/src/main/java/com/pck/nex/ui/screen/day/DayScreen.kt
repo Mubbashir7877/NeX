@@ -2,9 +2,13 @@ package com.pck.nex.ui.screen.day
 
 import android.app.TimePickerDialog
 import android.content.Context
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -41,22 +45,27 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.decode.GifDecoder
 import coil.request.ImageRequest
@@ -72,6 +81,7 @@ import com.pck.nex.notifications.TaskAlarmScheduler
 import com.pck.nex.ui.UiColors
 import com.pck.nex.ui.uiColorsForBase
 import com.pck.nex.widget.WidgetRefresher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -101,6 +111,18 @@ fun DayScreen(
 
     val tasks by repo.tasks(date).collectAsState(initial = emptyList())
 
+    // Local mutable list for drag-reorder (synced from DB when not dragging)
+    val localTasks = remember { mutableStateListOf<Task>() }
+    var isDragging by remember { mutableStateOf(false) }
+    var draggingTaskId by remember { mutableStateOf<UUID?>(null) }
+
+    LaunchedEffect(tasks) {
+        if (!isDragging) {
+            localTasks.clear()
+            localTasks.addAll(tasks)
+        }
+    }
+
     LaunchedEffect(date) {
         day = repo.getOrCreate(date)
     }
@@ -113,37 +135,18 @@ fun DayScreen(
 
     val dateLabel = date.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy"))
 
-    // Safe placeholder while day loads
     if (day == null) {
-        val placeholder = NexBackground(
-            seed = 0L,
-            type = PatternType.DIAG_STRIPES,
-            a = Color.Black,
-            b = Color.Black
-        )
-        Box(Modifier.fillMaxSize()) {
-            NexBackgroundCanvas(Modifier.fillMaxSize(), placeholder)
-        }
+        val placeholder = NexBackground(seed = 0L, type = PatternType.DIAG_STRIPES, a = Color.Black, b = Color.Black)
+        Box(Modifier.fillMaxSize()) { NexBackgroundCanvas(Modifier.fillMaxSize(), placeholder) }
         return
     }
 
     val resolvedDay = day!!
 
-    // Background rules:
-    // - Future days: pure black
-    // - Today/past: use stored background (Room)
     val bg = if (isFuture) {
-        NexBackground(
-            seed = 0L,
-            type = PatternType.DIAG_STRIPES,
-            a = Color.Black,
-            b = Color.Black
-        )
+        NexBackground(seed = 0L, type = PatternType.DIAG_STRIPES, a = Color.Black, b = Color.Black)
     } else {
-        buildBackground(
-            seed = resolvedDay.backgroundSeed,
-            forcedTypeId = resolvedDay.backgroundType
-        )
+        buildBackground(seed = resolvedDay.backgroundSeed, forcedTypeId = resolvedDay.backgroundType)
     }
 
     val ui = if (isFuture) {
@@ -158,11 +161,14 @@ fun DayScreen(
     } else uiColorsForBase(bg.a, bg.b)
 
     var newTaskTitle by remember { mutableStateOf("") }
+    var editingTaskId by remember { mutableStateOf<UUID?>(null) }
     val noRipple = remember { MutableInteractionSource() }
 
-    // Swipe nav thresholds
     val swipeThresholdPx = 80f
     var dragAccum by remember { mutableFloatStateOf(0f) }
+
+    // Approximate item height for drag threshold (Surface + Spacer ≈ 82dp)
+    val itemHeightPx = 82f * context.resources.displayMetrics.density
 
     Box(
         modifier = Modifier
@@ -170,12 +176,10 @@ fun DayScreen(
             .clickable(interactionSource = noRipple, indication = null) {
                 focusManager.clearFocus()
                 keyboard?.hide()
+                editingTaskId = null
             }
     ) {
-        NexBackgroundCanvas(
-            modifier = Modifier.fillMaxSize(),
-            background = bg
-        )
+        NexBackgroundCanvas(modifier = Modifier.fillMaxSize(), background = bg)
 
         Column(
             modifier = Modifier
@@ -186,14 +190,8 @@ fun DayScreen(
                         onDragStart = { dragAccum = 0f },
                         onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount },
                         onDragEnd = {
-                            // Existing UX:
-                            // swipe right -> previous day
-                            // swipe left  -> next day
                             if (dragAccum > swipeThresholdPx) {
-                                focusManager.clearFocus()
-                                keyboard?.hide()
-
-                                // Always go back to TODAY
+                                focusManager.clearFocus(); keyboard?.hide()
                                 onOpenDay(LocalDate.now().toString())
                             } else if (dragAccum < -swipeThresholdPx) {
                                 focusManager.clearFocus(); keyboard?.hide()
@@ -217,11 +215,7 @@ fun DayScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = dateLabel,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = ui.text
-                    )
+                    Text(text = dateLabel, style = MaterialTheme.typography.titleLarge, color = ui.text)
 
                     Box(
                         modifier = Modifier
@@ -232,6 +226,7 @@ fun DayScreen(
                                 scope.launch {
                                     repo.updateBackground(date, seed, type)
                                     day = day!!.copy(backgroundSeed = seed, backgroundType = type)
+                                    WidgetRefresher.refreshTodayWidget(context)
                                 }
                             }
                     ) {
@@ -250,69 +245,150 @@ fun DayScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // TASK LIST
+            // TASK LIST with drag-to-reorder
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 contentPadding = PaddingValues(bottom = 10.dp)
             ) {
-                items(tasks, key = { it.id }) { t ->
-                    TaskRow(
-                        context = context,
-                        dayDate = date,
-                        task = t,
-                        enabled = !isPast,
-                        ui = ui,
-                        onToggle = { checked ->
-                            scope.launch { repo.upsertTask(date, t.copy(isDone = checked), tasks.indexOf(t)) }
-                            if (date == LocalDate.now()) {
-                                WidgetRefresher.refreshTodayWidget(context)
-                            }
-
-                        },
-                        onSetDueTime = { due ->
-                            val updated = t.copy(dueTime = due)
-                            scope.launch { repo.upsertTask(date, updated, tasks.indexOf(t)) }
-                            if (date == LocalDate.now()) {
-                                WidgetRefresher.refreshTodayWidget(context)
-                            }
-
-
-                            if (date == LocalDate.now()) {
-                                val triggerAt = LocalDateTime.of(date, due)
-                                val requestId = stableRequestId(date, updated.id)
-                                TaskAlarmScheduler.scheduleTaskAlarm(
-                                    context = context,
-                                    day = date,
-                                    taskTitle = updated.title,
-                                    requestId = requestId,
-                                    triggerAt = triggerAt
-                                )
-                            }
-                        },
-                        onClearDueTime = {
-                            scope.launch { repo.upsertTask(date, t.copy(dueTime = null), tasks.indexOf(t)) }
-                            if (date == LocalDate.now()) {
-                                WidgetRefresher.refreshTodayWidget(context)
-                            }
-
-                            TaskAlarmScheduler.cancelTaskAlarm(context, stableRequestId(date, t.id))
-                        },
-                        onDelete = {
-                            scope.launch { repo.deleteTask(t.id) }
-                            if (date == LocalDate.now()) {
-                                WidgetRefresher.refreshTodayWidget(context)
-                            }
-
-                            TaskAlarmScheduler.cancelTaskAlarm(context, stableRequestId(date, t.id))
-                        }
+                items(localTasks, key = { it.id }) { task ->
+                    val isDraggingThis = draggingTaskId == task.id
+                    val scale by animateFloatAsState(
+                        targetValue = if (isDraggingThis) 1.05f else 1.0f,
+                        label = "dragScale"
                     )
+                    val elevation by animateDpAsState(
+                        targetValue = if (isDraggingThis) 14.dp else 0.dp,
+                        label = "dragElevation"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .zIndex(if (isDraggingThis) 1f else 0f)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                shadowElevation = elevation.toPx()
+                            }
+                            .animateItem()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pointerInput(task.id, isPast) {
+                                    if (isPast) return@pointerInput
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        var longFired = false
+                                        val longJob = scope.launch {
+                                            delay(2000L)
+                                            longFired = true
+                                            isDragging = true
+                                            draggingTaskId = task.id
+                                        }
+
+                                        var dragDeltaY = 0f
+                                        var prevY = down.position.y
+
+                                        do {
+                                            val event = awaitPointerEvent()
+                                            val change = event.changes.firstOrNull() ?: break
+                                            if (!change.pressed) break
+                                            if (longFired) {
+                                                change.consume()
+                                                val dy = change.position.y - prevY
+                                                prevY = change.position.y
+                                                dragDeltaY += dy
+
+                                                val threshold = itemHeightPx * 0.55f
+                                                // Use indexOfFirst by ID — never returns -1 for stale references
+                                                val currentIdx = localTasks.indexOfFirst { it.id == task.id }
+                                                if (currentIdx == -1) break // safety guard
+
+                                                if (dragDeltaY > threshold && currentIdx < localTasks.size - 1) {
+                                                    localTasks.swap(currentIdx, currentIdx + 1)
+                                                    dragDeltaY -= threshold
+                                                } else if (dragDeltaY < -threshold && currentIdx > 0) {
+                                                    localTasks.swap(currentIdx, currentIdx - 1)
+                                                    dragDeltaY += threshold
+                                                }
+                                            }
+                                        } while (true)
+
+                                        longJob.cancel()
+                                        if (longFired) {
+                                            isDragging = false
+                                            draggingTaskId = null
+                                            scope.launch {
+                                                localTasks.forEachIndexed { idx, t ->
+                                                    repo.upsertTask(date, t, idx)
+                                                }
+                                                if (isToday) WidgetRefresher.refreshTodayWidget(context)
+                                            }
+                                        }
+                                    }
+                                }
+                        ) {
+                            TaskRow(
+                                context = context,
+                                dayDate = date,
+                                task = task,
+                                enabled = !isPast,
+                                ui = ui,
+                                isEditing = editingTaskId == task.id,
+                                onStartEdit = { editingTaskId = task.id },
+                                onSaveEdit = { newTitle ->
+                                    val idx = localTasks.indexOfFirst { it.id == task.id }
+                                    scope.launch {
+                                        repo.upsertTask(date, task.copy(title = newTitle), if (idx != -1) idx else 0)
+                                        if (isToday) WidgetRefresher.refreshTodayWidget(context)
+                                    }
+                                    editingTaskId = null
+                                },
+                                onToggle = { checked ->
+                                    val idx = localTasks.indexOfFirst { it.id == task.id }
+                                    scope.launch {
+                                        repo.upsertTask(date, task.copy(isDone = checked), if (idx != -1) idx else 0)
+                                    }
+                                    if (isToday) WidgetRefresher.refreshTodayWidget(context)
+                                },
+                                onSetDueTime = { due ->
+                                    val idx = localTasks.indexOfFirst { it.id == task.id }
+                                    val updated = task.copy(dueTime = due)
+                                    scope.launch {
+                                        repo.upsertTask(date, updated, if (idx != -1) idx else 0)
+                                    }
+                                    if (isToday) {
+                                        WidgetRefresher.refreshTodayWidget(context)
+                                        val triggerAt = LocalDateTime.of(date, due)
+                                        TaskAlarmScheduler.scheduleTaskAlarm(
+                                            context, date, updated.title,
+                                            stableRequestId(date, updated.id), triggerAt
+                                        )
+                                    }
+                                },
+                                onClearDueTime = {
+                                    val idx = localTasks.indexOfFirst { it.id == task.id }
+                                    scope.launch {
+                                        repo.upsertTask(date, task.copy(dueTime = null), if (idx != -1) idx else 0)
+                                    }
+                                    if (isToday) WidgetRefresher.refreshTodayWidget(context)
+                                    TaskAlarmScheduler.cancelTaskAlarm(context, stableRequestId(date, task.id))
+                                },
+                                onDelete = {
+                                    scope.launch { repo.deleteTask(task.id) }
+                                    if (isToday) WidgetRefresher.refreshTodayWidget(context)
+                                    TaskAlarmScheduler.cancelTaskAlarm(context, stableRequestId(date, task.id))
+                                }
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                 }
             }
 
-            // ADD BAR (Library button on left, Add button on right)
+            // ADD / MIGRATE BAR
             if (canMigrate) {
                 Surface(
                     color = ui.fieldFill,
@@ -328,40 +404,22 @@ fun DayScreen(
                     ) {
                         Button(
                             onClick = {
-                                val today = LocalDate.now()
-
+                                val todayDate = LocalDate.now()
                                 scope.launch {
-                                    repo.getOrCreate(today)
-
+                                    repo.getOrCreate(todayDate)
                                     tasks.forEachIndexed { index, t ->
-                                        repo.upsertTask(
-                                            today,
-                                            Task(
-                                                title = t.title,
-                                                isDone = false,
-                                                dueTime = t.dueTime
-                                            ),
-                                            index
-                                        )
+                                        repo.upsertTask(todayDate, Task(title = t.title, isDone = false, dueTime = t.dueTime), index)
                                     }
-
                                     WidgetRefresher.refreshTodayWidget(context)
-
                                     snack.showSnackbar("Tasks migrated to today")
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ui.buttonFill,
-                                contentColor = ui.buttonText
-                            ),
+                            colors = ButtonDefaults.buttonColors(containerColor = ui.buttonFill, contentColor = ui.buttonText),
                             shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("Migrate tasks to today")
-                        }
+                        ) { Text("Migrate tasks to today") }
                     }
                 }
             } else {
-                // EXISTING ADD BAR (unchanged)
                 Surface(
                     color = ui.fieldFill,
                     shape = RoundedCornerShape(18.dp),
@@ -374,17 +432,11 @@ fun DayScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = {
-                                focusManager.clearFocus()
-                                keyboard?.hide()
-                                onOpenLibrary()
-                            },
+                            onClick = { focusManager.clearFocus(); keyboard?.hide(); onOpenLibrary() },
                             modifier = Modifier
                                 .size(44.dp)
                                 .background(ui.buttonFill, RoundedCornerShape(14.dp))
-                        ) {
-                            WindowsTileGlyph(color = ui.buttonText)
-                        }
+                        ) { WindowsTileGlyph(color = ui.buttonText) }
 
                         Spacer(Modifier.width(10.dp))
 
@@ -412,18 +464,11 @@ fun DayScreen(
                                     val title = newTaskTitle.trim()
                                     if (!isPast && title.isNotEmpty()) {
                                         scope.launch {
-                                            repo.upsertTask(
-                                                date,
-                                                Task(UUID.randomUUID(), title, false, null),
-                                                tasks.size
-                                            )
-                                            if (date == LocalDate.now()) {
-                                                WidgetRefresher.refreshTodayWidget(context)
-                                            }
+                                            repo.upsertTask(date, Task(UUID.randomUUID(), title, false, null), tasks.size)
+                                            if (isToday) WidgetRefresher.refreshTodayWidget(context)
                                         }
                                         newTaskTitle = ""
-                                        focusManager.clearFocus()
-                                        keyboard?.hide()
+                                        focusManager.clearFocus(); keyboard?.hide()
                                     }
                                 }
                             )
@@ -437,35 +482,19 @@ fun DayScreen(
                                 val title = newTaskTitle.trim()
                                 if (title.isNotEmpty()) {
                                     scope.launch {
-                                        repo.upsertTask(
-                                            date,
-                                            Task(UUID.randomUUID(), title, false, null),
-                                            tasks.size
-                                        )
-                                        if (date == LocalDate.now()) {
-                                            WidgetRefresher.refreshTodayWidget(context)
-                                        }
+                                        repo.upsertTask(date, Task(UUID.randomUUID(), title, false, null), tasks.size)
+                                        if (isToday) WidgetRefresher.refreshTodayWidget(context)
                                     }
                                     newTaskTitle = ""
-                                    focusManager.clearFocus()
-                                    keyboard?.hide()
+                                    focusManager.clearFocus(); keyboard?.hide()
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ui.buttonFill,
-                                contentColor = ui.buttonText
-                            ),
+                            colors = ButtonDefaults.buttonColors(containerColor = ui.buttonFill, contentColor = ui.buttonText),
                             shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("Add")
-                        }
+                        ) { Text("Add") }
                     }
                 }
             }
-
-
-
-
         }
 
         SnackbarHost(
@@ -477,6 +506,10 @@ fun DayScreen(
     }
 }
 
+private fun <T> MutableList<T>.swap(i: Int, j: Int) {
+    val tmp = this[i]; this[i] = this[j]; this[j] = tmp
+}
+
 @Composable
 private fun WindowsTileGlyph(color: Color) {
     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -484,18 +517,9 @@ private fun WindowsTileGlyph(color: Color) {
         val h = size.height
         val pad = w * 0.18f
         val gap = w * 0.10f
-
         val cellW = (w - pad * 2f - gap) / 2f
         val cellH = (h - pad * 2f - gap) / 2f
         val r = CornerRadius(cellW * 0.18f, cellW * 0.18f)
-
-        fun rect(x: Float, y: Float) = androidx.compose.ui.geometry.Rect(
-            left = x,
-            top = y,
-            right = x + cellW,
-            bottom = y + cellH
-        )
-
         drawRoundRect(color, topLeft = Offset(pad, pad), size = Size(cellW, cellH), cornerRadius = r)
         drawRoundRect(color, topLeft = Offset(pad + cellW + gap, pad), size = Size(cellW, cellH), cornerRadius = r)
         drawRoundRect(color, topLeft = Offset(pad, pad + cellH + gap), size = Size(cellW, cellH), cornerRadius = r)
@@ -510,6 +534,9 @@ private fun TaskRow(
     task: Task,
     enabled: Boolean,
     ui: UiColors,
+    isEditing: Boolean,
+    onStartEdit: () -> Unit,
+    onSaveEdit: (String) -> Unit,
     onToggle: (Boolean) -> Unit,
     onSetDueTime: (LocalTime) -> Unit,
     onClearDueTime: () -> Unit,
@@ -540,59 +567,78 @@ private fun TaskRow(
             Spacer(Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(task.title, color = ui.text)
+                if (isEditing) {
+                    val focusRequester = remember { FocusRequester() }
+                    var editText by remember(task.title) { mutableStateOf(task.title) }
 
-                val dueLabel = task.dueTime?.format(DateTimeFormatter.ofPattern("h:mm a")) ?: "No due time"
-                Text(
-                    dueLabel,
-                    color = ui.text.copy(alpha = 0.75f),
-                    style = MaterialTheme.typography.bodySmall
-                )
+                    OutlinedTextField(
+                        value = editText,
+                        onValueChange = { editText = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester),
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = ui.text,
+                            unfocusedTextColor = ui.text,
+                            focusedBorderColor = ui.outline,
+                            unfocusedBorderColor = ui.outline.copy(alpha = 0.65f),
+                            cursorColor = ui.text,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                val t = editText.trim()
+                                if (t.isNotEmpty()) onSaveEdit(t)
+                            }
+                        )
+                    )
+
+                    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+                } else {
+                    Text(
+                        text = task.title,
+                        color = ui.text,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = enabled) { onStartEdit() }
+                    )
+
+                    val dueLabel = task.dueTime?.format(DateTimeFormatter.ofPattern("h:mm a")) ?: "No due time"
+                    Text(dueLabel, color = ui.text.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+                }
             }
 
-            ActionChip(text = "Time", enabled = enabled, ui = ui) {
-                val now = LocalTime.now()
-                TimePickerDialog(
-                    context,
-                    { _, h, m -> onSetDueTime(LocalTime.of(h, m)) },
-                    now.hour,
-                    now.minute,
-                    false
-                ).show()
-            }
+            if (!isEditing) {
+                ActionChip(text = "Time", enabled = enabled, ui = ui) {
+                    val now = LocalTime.now()
+                    TimePickerDialog(context, { _, h, m -> onSetDueTime(LocalTime.of(h, m)) }, now.hour, now.minute, false).show()
+                }
 
-            Spacer(Modifier.width(8.dp))
-
-            if (task.dueTime != null) {
-                ActionChip(text = "Clear", enabled = enabled, ui = ui) { onClearDueTime() }
                 Spacer(Modifier.width(8.dp))
-            }
 
-            ActionChip(text = "Del", enabled = enabled, ui = ui) { onDelete() }
+                if (task.dueTime != null) {
+                    ActionChip(text = "Clear", enabled = enabled, ui = ui) { onClearDueTime() }
+                    Spacer(Modifier.width(8.dp))
+                }
+
+                ActionChip(text = "Del", enabled = enabled, ui = ui) { onDelete() }
+            }
         }
     }
 }
 
-
 @Composable
-private fun ActionChip(
-    text: String,
-    enabled: Boolean,
-    ui: UiColors,
-    onClick: () -> Unit
-) {
+private fun ActionChip(text: String, enabled: Boolean, ui: UiColors, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = ui.buttonFill,
-            contentColor = ui.buttonText
-        ),
+        colors = ButtonDefaults.buttonColors(containerColor = ui.buttonFill, contentColor = ui.buttonText),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
         shape = RoundedCornerShape(12.dp)
-    ) {
-        Text(text)
-    }
+    ) { Text(text) }
 }
 
 private fun stableRequestId(date: LocalDate, taskId: UUID): Int {

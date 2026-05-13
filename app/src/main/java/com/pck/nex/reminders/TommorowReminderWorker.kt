@@ -36,6 +36,8 @@ class TomorrowReminderWorker(
 
         val today = LocalDate.now()
 
+        repo.autoArchiveOldDays(today)
+
         val tasks = repo.uncheckedTasksForToday(today)
 
         if (tasks.isNotEmpty()) {
