@@ -7,16 +7,45 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import coil.size.Size as CoilSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -27,24 +56,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.background
 import androidx.compose.ui.unit.dp
-import coil.decode.GifDecoder
 import coil.compose.AsyncImage
+import coil.decode.GifDecoder
 import coil.request.ImageRequest
 import com.pck.nex.NeXApp
 import com.pck.nex.R
-import com.pck.nex.widget.WidgetRefresher
 import com.pck.nex.domain.model.Day
 import com.pck.nex.domain.model.Task
 import com.pck.nex.graphics.NexBackground
-
 import com.pck.nex.graphics.NexBackgroundCanvas
 import com.pck.nex.graphics.PatternType
 import com.pck.nex.graphics.buildBackground
 import com.pck.nex.notifications.TaskAlarmScheduler
 import com.pck.nex.ui.UiColors
 import com.pck.nex.ui.uiColorsForBase
+import com.pck.nex.widget.WidgetRefresher
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -52,6 +79,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.math.absoluteValue
+import coil.size.Size as CoilSize
 
 @Composable
 fun DayScreen(
@@ -81,6 +109,7 @@ fun DayScreen(
     val isPast = date.isBefore(today)
     val isToday = date == today
     val isFuture = date.isAfter(today)
+    val canMigrate = isPast && tasks.isNotEmpty()
 
     val dateLabel = date.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy"))
 
@@ -126,7 +155,7 @@ fun DayScreen(
             buttonFill = Color.White.copy(alpha = 0.22f),
             buttonText = Color.White
         )
-    } else uiColorsForBase(bg.a)
+    } else uiColorsForBase(bg.a, bg.b)
 
     var newTaskTitle by remember { mutableStateOf("") }
     val noRipple = remember { MutableInteractionSource() }
@@ -161,16 +190,11 @@ fun DayScreen(
                             // swipe right -> previous day
                             // swipe left  -> next day
                             if (dragAccum > swipeThresholdPx) {
-                                // PREVIOUS: only jump to previous day with tasks
-                                focusManager.clearFocus(); keyboard?.hide()
-                                scope.launch {
-                                    val prev = repo.previousDayWithTasks(date)
-                                    if (prev == null) {
-                                        snack.showSnackbar("No previous tasks found")
-                                    } else {
-                                        onOpenDay(prev.toString())
-                                    }
-                                }
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+
+                                // Always go back to TODAY
+                                onOpenDay(LocalDate.now().toString())
                             } else if (dragAccum < -swipeThresholdPx) {
                                 focusManager.clearFocus(); keyboard?.hide()
                                 onOpenDay(date.plusDays(1).toString())
@@ -289,56 +313,129 @@ fun DayScreen(
             }
 
             // ADD BAR (Library button on left, Add button on right)
-            Surface(
-                color = ui.fieldFill,
-                shape = RoundedCornerShape(18.dp),
-                tonalElevation = 0.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            if (canMigrate) {
+                Surface(
+                    color = ui.fieldFill,
+                    shape = RoundedCornerShape(18.dp),
+                    tonalElevation = 0.dp
                 ) {
-                    // Library button (3-rectangle aesthetic)
-                    IconButton(
-                        onClick = {
-                            focusManager.clearFocus()
-                            keyboard?.hide()
-                            onOpenLibrary()
-                        },
+                    Row(
                         modifier = Modifier
-                            .size(44.dp)
-                            .background(ui.buttonFill, RoundedCornerShape(14.dp))
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        WindowsTileGlyph(color = ui.buttonText)
+                        Button(
+                            onClick = {
+                                val today = LocalDate.now()
+
+                                scope.launch {
+                                    repo.getOrCreate(today)
+
+                                    tasks.forEachIndexed { index, t ->
+                                        repo.upsertTask(
+                                            today,
+                                            Task(
+                                                title = t.title,
+                                                isDone = false,
+                                                dueTime = t.dueTime
+                                            ),
+                                            index
+                                        )
+                                    }
+
+                                    WidgetRefresher.refreshTodayWidget(context)
+
+                                    snack.showSnackbar("Tasks migrated to today")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ui.buttonFill,
+                                contentColor = ui.buttonText
+                            ),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Migrate tasks to today")
+                        }
                     }
+                }
+            } else {
+                // EXISTING ADD BAR (unchanged)
+                Surface(
+                    color = ui.fieldFill,
+                    shape = RoundedCornerShape(18.dp),
+                    tonalElevation = 0.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                                onOpenLibrary()
+                            },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .background(ui.buttonFill, RoundedCornerShape(14.dp))
+                        ) {
+                            WindowsTileGlyph(color = ui.buttonText)
+                        }
 
-                    Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(10.dp))
 
-                    OutlinedTextField(
-                        value = newTaskTitle,
-                        onValueChange = { newTaskTitle = it },
-                        modifier = Modifier.weight(1f),
-                        label = { Text("New task", color = ui.text.copy(alpha = 0.75f)) },
-                        enabled = !isPast,
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = ui.text,
-                            unfocusedTextColor = ui.text,
-                            focusedBorderColor = ui.outline,
-                            unfocusedBorderColor = ui.outline.copy(alpha = 0.65f),
-                            cursorColor = ui.text,
-                            focusedLabelColor = ui.text.copy(alpha = 0.75f),
-                            unfocusedLabelColor = ui.text.copy(alpha = 0.65f),
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
+                        OutlinedTextField(
+                            value = newTaskTitle,
+                            onValueChange = { newTaskTitle = it },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("New task", color = ui.text.copy(alpha = 0.75f)) },
+                            enabled = !isPast,
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = ui.text,
+                                unfocusedTextColor = ui.text,
+                                focusedBorderColor = ui.outline,
+                                unfocusedBorderColor = ui.outline.copy(alpha = 0.65f),
+                                cursorColor = ui.text,
+                                focusedLabelColor = ui.text.copy(alpha = 0.75f),
+                                unfocusedLabelColor = ui.text.copy(alpha = 0.65f),
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent
+                            ),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    val title = newTaskTitle.trim()
+                                    if (!isPast && title.isNotEmpty()) {
+                                        scope.launch {
+                                            repo.upsertTask(
+                                                date,
+                                                Task(UUID.randomUUID(), title, false, null),
+                                                tasks.size
+                                            )
+                                            if (date == LocalDate.now()) {
+                                                WidgetRefresher.refreshTodayWidget(context)
+                                            }
+                                        }
+                                        newTaskTitle = ""
+                                        focusManager.clearFocus()
+                                        keyboard?.hide()
+                                    }
+                                }
+                            )
+                        )
+
+                        Spacer(Modifier.width(10.dp))
+
+                        Button(
+                            enabled = !isPast && newTaskTitle.isNotBlank(),
+                            onClick = {
                                 val title = newTaskTitle.trim()
-                                if (!isPast && title.isNotEmpty()) {
+                                if (title.isNotEmpty()) {
                                     scope.launch {
                                         repo.upsertTask(
                                             date,
@@ -348,46 +445,20 @@ fun DayScreen(
                                         if (date == LocalDate.now()) {
                                             WidgetRefresher.refreshTodayWidget(context)
                                         }
-
                                     }
                                     newTaskTitle = ""
                                     focusManager.clearFocus()
                                     keyboard?.hide()
                                 }
-                            }
-                        )
-                    )
-
-                    Spacer(Modifier.width(10.dp))
-
-                    Button(
-                        enabled = !isPast && newTaskTitle.isNotBlank(),
-                        onClick = {
-                            val title = newTaskTitle.trim()
-                            if (title.isNotEmpty()) {
-                                scope.launch {
-                                    repo.upsertTask(
-                                        date,
-                                        Task(UUID.randomUUID(), title, false, null),
-                                        tasks.size
-                                    )
-                                    if (date == LocalDate.now()) {
-                                        WidgetRefresher.refreshTodayWidget(context)
-                                    }
-
-                                }
-                                newTaskTitle = ""
-                                focusManager.clearFocus()
-                                keyboard?.hide()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ui.buttonFill,
-                            contentColor = ui.buttonText
-                        ),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("Add")
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ui.buttonFill,
+                                contentColor = ui.buttonText
+                            ),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Add")
+                        }
                     }
                 }
             }
@@ -501,6 +572,7 @@ private fun TaskRow(
         }
     }
 }
+
 
 @Composable
 private fun ActionChip(

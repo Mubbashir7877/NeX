@@ -26,6 +26,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".widget.AddTaskActivity"
+            android:exported="false"
+            android:theme="@style/Theme.NeX" />
+
         <!-- BroadcastReceiver for exact task alarms -->
         <receiver
             android:name=".notifications.TaskAlarmReceiver"

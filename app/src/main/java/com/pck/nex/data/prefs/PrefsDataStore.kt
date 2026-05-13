@@ -1,9 +1,9 @@
 package com.pck.nex.data.prefs
 
 import android.content.Context
-import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.map
 
@@ -14,20 +14,39 @@ object PrefsKeys {
     val PLAN_REMINDER_MIN = intPreferencesKey("plan_reminder_min")
     // Enable/disable the daily planning reminder
     val PLAN_REMINDER_ENABLED = intPreferencesKey("plan_reminder_enabled")
+
+    // Persisted content URI string for custom library background image
+    val LIBRARY_BACKGROUND_URI = stringPreferencesKey("library_background_uri")
 }
 
 class PrefsDataStore(private val context: Context) {
     val reminderMinuteOfDay = context.dataStore.data.map { prefs ->
         prefs[PrefsKeys.PLAN_REMINDER_MIN] ?: (21 * 60) // default 9:00 PM
     }
+
     val reminderEnabled = context.dataStore.data.map { prefs ->
         prefs[PrefsKeys.PLAN_REMINDER_ENABLED] ?: 1 // 1 = enabled, 0 = disabled
+    }
+
+    val libraryBackgroundUri = context.dataStore.data.map { prefs ->
+        prefs[PrefsKeys.LIBRARY_BACKGROUND_URI]
     }
 
     suspend fun setReminderMinuteOfDay(minute: Int) {
         context.dataStore.edit { it[PrefsKeys.PLAN_REMINDER_MIN] = minute }
     }
+
     suspend fun setReminderEnabled(enabled: Boolean) {
         context.dataStore.edit { it[PrefsKeys.PLAN_REMINDER_ENABLED] = if (enabled) 1 else 0 }
+    }
+
+    suspend fun setLibraryBackgroundUri(uri: String?) {
+        context.dataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) {
+                prefs.remove(PrefsKeys.LIBRARY_BACKGROUND_URI)
+            } else {
+                prefs[PrefsKeys.LIBRARY_BACKGROUND_URI] = uri
+            }
+        }
     }
 }

@@ -1,0 +1,208 @@
+
+Nex Background Pattern Template (for LLMs)
+========================================
+
+Purpose
+-------
+This document describes how to implement a new background pattern for the Nex graphics system.
+It is designed so that another LLM can generate a pattern file that will drop directly into the
+existing project without requiring changes to other files.
+
+System Architecture Overview
+----------------------------
+The Nex background rendering system works as follows:
+
+BackgroundGenerator.kt
+    -> selects a PatternType
+    -> selects two colors (a and b)
+    -> calls NexBackgroundCanvas()
+
+NexBackgroundCanvas()
+    -> fills the canvas with base color 'a'
+    -> retrieves the renderer from PatternRegistry
+    -> calls renderer.draw(scope, background)
+
+PatternRenderer implementations (your pattern files)
+    -> receive the DrawScope and NexBackground
+    -> draw geometry using color 'background.b'
+
+Important: The base color is already drawn BEFORE your pattern runs.
+
+So patterns should only draw with background.b.
+
+--------------------------------------------------
+
+Required Pattern File Template
+------------------------------
+
+Every new pattern MUST follow this structure exactly.
+
+package com.pck.nex.graphics.patterns
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.pck.nex.graphics.NexBackground
+import com.pck.nex.graphics.PatternType
+import kotlin.math.*
+import kotlin.random.Random
+
+object ExamplePattern : PatternRenderer {
+
+    override val type = PatternType.EXAMPLE_PATTERN
+
+    override fun draw(scope: DrawScope, background: NexBackground) {
+
+        with(scope) {
+
+            // Canvas dimensions
+            val w = size.width
+            val h = size.height
+
+            // Deterministic random generator (based on seed)
+            val rnd = Random(background.seed)
+
+            // Color values provided by system
+            val a = background.a   // base background color (already drawn)
+            val b = background.b   // pattern color (use this for drawing)
+
+            // -----------------------------------------
+            // DRAWING CODE GOES HERE
+            // -----------------------------------------
+
+            // Example:
+            drawCircle(
+                color = b,
+                radius = min(w, h) / 10f,
+                center = Offset(w / 2f, h / 2f)
+            )
+        }
+    }
+}
+
+--------------------------------------------------
+
+Available Parameters
+--------------------
+
+scope : DrawScope
+    The Compose drawing context. Provides all drawing methods.
+
+background : NexBackground
+    Contains all runtime information needed by the pattern.
+
+background.seed : Long
+    Deterministic seed for randomness. Always use this when creating Random().
+
+background.a : Color
+    Base fill color (already rendered before pattern executes).
+
+background.b : Color
+    Pattern color. All geometry should normally use this color.
+
+size.width : Float
+    Canvas width.
+
+size.height : Float
+    Canvas height.
+
+--------------------------------------------------
+
+
+--------------------------------------------------
+
+Randomness Rules
+----------------
+
+Always use:
+
+    val rnd = Random(background.seed)
+
+Never use Random() without seed because patterns must be deterministic.
+
+Example:
+
+    val x = rnd.nextFloat() * w
+    val y = rnd.nextFloat() * h
+
+--------------------------------------------------
+
+Coordinate System
+-----------------
+
+(0,0) is the top-left corner.
+
+X increases to the right.
+Y increases downward.
+
+Common center point:
+
+    val cx = w / 2f
+    val cy = h / 2f
+
+--------------------------------------------------
+
+Common Geometry Helpers
+-----------------------
+
+Grid spacing:
+
+    val step = min(w, h) / N
+
+Circle radius:
+
+    val r = min(w, h) / N
+
+Diagonal length:
+
+    val diag = hypot(w.toDouble(), h.toDouble()).toFloat()
+
+--------------------------------------------------
+
+Rules Patterns Must Follow
+--------------------------
+
+1. Never redraw the base background.
+2. Use only background.b for pattern ink unless intentionally blending.
+3. Use Random(background.seed) for determinism.
+4. Do not change method signatures.
+5. Do not modify PatternRenderer interface.
+6. Do not change parameter types.
+7. Code must compile inside DrawScope.
+
+--------------------------------------------------
+
+Registering the Pattern
+-----------------------
+
+After creating a new pattern file, register it in:
+
+PatternRegistry.kt
+
+Example:
+
+    register(ExamplePattern)
+
+--------------------------------------------------
+
+Example Pattern Concepts
+------------------------
+
+LLMs generating patterns may create:
+
+- stripe patterns
+- tiling patterns
+- radial patterns
+- wave fields
+- noise patterns
+- dot grids
+- spirals
+- geometric lattices
+- fractal-like line growth
+- polar coordinate designs
+
+All must obey the rules above.
+
+--------------------------------------------------
+
+End of Template

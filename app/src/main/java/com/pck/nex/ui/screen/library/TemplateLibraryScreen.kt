@@ -7,14 +7,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pck.nex.NeXApp
@@ -65,20 +67,11 @@ import com.pck.nex.ui.components.TemplateApplyCalendarDialog
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
-/**
- * Template Library UI - Redesigned
- *
- * - Left: Templates list + Add New (improved cards, better visual hierarchy)
- * - Right: Selected template tasks + actions (cleaner layout, better spacing)
- *
- * Pure UI - All logic preserved, no external dependencies added
- */
 @Composable
 fun TemplateLibraryScreen(
     templates: List<Template>,
     tasksForSelected: List<TemplateTask>,
     selectedTemplateId: String?,
-
     onSelectTemplate: (String) -> Unit,
     onCreateTemplate: (String) -> Unit,
     onRenameTemplate: (String, String) -> Unit,
@@ -87,8 +80,6 @@ fun TemplateLibraryScreen(
     onDeleteTask: (String, String) -> Unit,
     onAddToDay: (String) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
-
     var showCreateDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -99,68 +90,77 @@ fun TemplateLibraryScreen(
     var newNameInput by remember { mutableStateOf("") }
     var taskInput by remember { mutableStateOf("") }
 
-    // Derived state for empty states
     val hasNoTemplates = templates.isEmpty()
     val hasNoTasks = tasksForSelected.isEmpty()
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-
-        /* -----------------------------
-         * LEFT: Template List (Redesigned)
-         * ----------------------------- */
         Card(
-            modifier = Modifier
-                .weight(0.4f)
-                .fillMaxHeight(),
+            modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             )
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Text(
-                        "Template Library",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Badge(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("${templates.size}")
+                        Text(
+                            "Template Library",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ) {
+                            Text("${templates.size}")
+                        }
                     }
-                }
 
-                Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.width(12.dp))
 
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { showCreateDialog = true },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Create New Template")
+                    Button(
+                        onClick = { showCreateDialog = true },
+                        modifier = Modifier.height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            horizontal = 16.dp,
+                            vertical = 0.dp
+                        ),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Create",
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -168,8 +168,8 @@ fun TemplateLibraryScreen(
                 if (hasNoTemplates) {
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -192,9 +192,9 @@ fun TemplateLibraryScreen(
                         )
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(
                             items = templates,
@@ -204,49 +204,56 @@ fun TemplateLibraryScreen(
 
                             Card(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .width(180.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { onSelectTemplate(t.templateId) },
                                 colors = CardDefaults.cardColors(
-                                    containerColor = when {
-                                        isSelected -> MaterialTheme.colorScheme.primaryContainer
-                                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                    containerColor = if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                     }
                                 ),
                                 elevation = CardDefaults.cardElevation(
                                     defaultElevation = if (isSelected) 4.dp else 1.dp
                                 )
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Top
+                                    ) {
                                         Text(
-                                            t.name,
+                                            text = t.name,
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
                                         )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = "Template",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+
+                                        if (isSelected) {
+                                            Spacer(Modifier.width(8.dp))
+                                            Icon(
+                                                Icons.Default.CheckCircle,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
-                                    if (isSelected) {
-                                        Icon(
-                                            Icons.Default.CheckCircle,
-                                            contentDescription = "Selected",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+
+                                    Text(
+                                        text = "Template",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
@@ -255,13 +262,10 @@ fun TemplateLibraryScreen(
             }
         }
 
-        /* -----------------------------
-         * RIGHT: Template Details (Redesigned)
-         * ----------------------------- */
         Card(
             modifier = Modifier
-                .weight(0.6f)
-                .fillMaxHeight(),
+                .fillMaxWidth()
+                .weight(1f),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             )
@@ -292,22 +296,20 @@ fun TemplateLibraryScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            "Select a template from the left to view and manage tasks",
+                            "Select a template from above to view and manage tasks",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            textAlign = TextAlign.Center
                         )
                     }
                     return@Column
                 }
 
-                // Template Header
-                // Template Header
                 val selectedTemplate = templates.find { it.templateId == selectedTemplateId }
+
                 Column(
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Template name and task count
                     Text(
                         selectedTemplate?.name ?: "Template",
                         style = MaterialTheme.typography.headlineSmall,
@@ -322,12 +324,10 @@ fun TemplateLibraryScreen(
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
 
-                    // Action buttons on their own row below
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // Edit button
                         IconButton(
                             onClick = { showRenameDialog = true },
                             colors = IconButtonDefaults.iconButtonColors(
@@ -342,7 +342,6 @@ fun TemplateLibraryScreen(
                             )
                         }
 
-                        // Add to Day button
                         IconButton(
                             onClick = { onAddToDay(selectedTemplateId) },
                             colors = IconButtonDefaults.iconButtonColors(
@@ -358,7 +357,6 @@ fun TemplateLibraryScreen(
                             )
                         }
 
-                        // Delete button
                         IconButton(
                             onClick = { showDeleteDialog = true },
                             colors = IconButtonDefaults.iconButtonColors(
@@ -383,9 +381,6 @@ fun TemplateLibraryScreen(
                     color = MaterialTheme.colorScheme.outlineVariant
                 )
 
-                /* ---- Add Task (Redesigned) ---- */
-                /* ---- Add Task (Redesigned) ---- */
-                /* ---- Add Task (Redesigned - Vertical Stack) ---- */
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
@@ -399,11 +394,12 @@ fun TemplateLibraryScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Text field takes full width at top
                         OutlinedTextField(
                             value = taskInput,
                             onValueChange = { taskInput = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp, max = 56.dp),
                             placeholder = { Text("Enter Task") },
                             shape = RoundedCornerShape(12.dp),
                             singleLine = true,
@@ -415,7 +411,6 @@ fun TemplateLibraryScreen(
                             )
                         )
 
-                        // Button centered below
                         Button(
                             onClick = {
                                 val title = taskInput.trim()
@@ -428,7 +423,11 @@ fun TemplateLibraryScreen(
                             enabled = taskInput.trim().isNotEmpty(),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .height(48.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                horizontal = 16.dp,
+                                vertical = 0.dp
+                            )
                         ) {
                             Icon(
                                 Icons.Default.Add,
@@ -436,14 +435,16 @@ fun TemplateLibraryScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Add Task")
+                            Text(
+                                "Add Task",
+                                maxLines = 1
+                            )
                         }
                     }
                 }
 
                 Spacer(Modifier.height(16.dp))
 
-                /* ---- Tasks List (Redesigned) ---- */
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -559,10 +560,6 @@ fun TemplateLibraryScreen(
         }
     }
 
-    /* -----------------------------
-     * Dialogs (Preserved with improved styling)
-     * ----------------------------- */
-
     if (showCreateDialog) {
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
@@ -583,7 +580,9 @@ fun TemplateLibraryScreen(
                         placeholder = { Text("e.g., Morning Routine") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp, max = 56.dp)
                     )
                 }
             },
@@ -598,17 +597,27 @@ fun TemplateLibraryScreen(
                         showCreateDialog = false
                     },
                     enabled = nameInput.trim().isNotEmpty(),
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Create")
+                    Text("Create", maxLines = 1)
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { showCreateDialog = false },
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", maxLines = 1)
                 }
             }
         )
@@ -633,7 +642,9 @@ fun TemplateLibraryScreen(
                         label = { Text("New name") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp, max = 56.dp)
                     )
                 }
             },
@@ -648,17 +659,27 @@ fun TemplateLibraryScreen(
                         showRenameDialog = false
                     },
                     enabled = newNameInput.trim().isNotEmpty(),
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Save")
+                    Text("Save", maxLines = 1)
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { showRenameDialog = false },
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", maxLines = 1)
                 }
             }
         )
@@ -667,7 +688,13 @@ fun TemplateLibraryScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            icon = {
+                Icon(
+                    Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
             title = { Text("Delete Template?") },
             text = {
                 Text(
@@ -682,20 +709,30 @@ fun TemplateLibraryScreen(
                         onDeleteTemplate(selectedTemplateId!!)
                         showDeleteDialog = false
                     },
+                    modifier = Modifier.height(48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
                     ),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Delete")
+                    Text("Delete", maxLines = 1)
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { showDeleteDialog = false },
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", maxLines = 1)
                 }
             }
         )
@@ -707,7 +744,13 @@ fun TemplateLibraryScreen(
                 showDeleteTaskDialog = false
                 taskToDelete = null
             },
-            icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            icon = {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
             title = { Text("Delete Task") },
             text = {
                 Text(
@@ -723,12 +766,17 @@ fun TemplateLibraryScreen(
                         showDeleteTaskDialog = false
                         taskToDelete = null
                     },
+                    modifier = Modifier.height(48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
                     ),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Delete")
+                    Text("Delete", maxLines = 1)
                 }
             },
             dismissButton = {
@@ -737,26 +785,22 @@ fun TemplateLibraryScreen(
                         showDeleteTaskDialog = false
                         taskToDelete = null
                     },
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 0.dp
+                    )
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", maxLines = 1)
                 }
             }
         )
     }
 }
 
-/**
- * Non-pure wrapper that preserves the "updates" logic:
- * - pulls repo from NeXApp
- * - observes templates + tasks
- * - performs repo calls inside scope.launch
- *
- * IMPORTANT: Does not change/remove any names/logic from either version.
- */
 @Composable
 fun TemplateLibraryScreen() {
-
     val context = LocalContext.current
     val app = context.applicationContext as NeXApp
     val templateRepo = app.templateRepo
@@ -774,9 +818,6 @@ fun TemplateLibraryScreen() {
         } ?: flowOf(emptyList())
     }.collectAsState(initial = emptyList())
 
-    // -----------------------------
-    // NEW: Calendar dialog state
-    // -----------------------------
     var showCalendarDialog by remember { mutableStateOf(false) }
     var templateIdForCalendar by remember { mutableStateOf<String?>(null) }
 
@@ -784,7 +825,6 @@ fun TemplateLibraryScreen() {
         templates = templates,
         tasksForSelected = tasks,
         selectedTemplateId = selectedTemplateId,
-
         onSelectTemplate = { id ->
             selectedTemplateId = id
         },
@@ -814,32 +854,22 @@ fun TemplateLibraryScreen() {
                 templateRepo.deleteTask(taskId, templateId)
             }
         },
-
-        // -----------------------------
-        // MODIFIED: Calendar trigger
-        // -----------------------------
         onAddToDay = { templateId ->
             templateIdForCalendar = templateId
             showCalendarDialog = true
         }
     )
 
-    // -----------------------------
-    // NEW: Calendar Dialog
-    // -----------------------------
     if (showCalendarDialog) {
-
         val safeTemplateId = templateIdForCalendar
 
         if (safeTemplateId != null) {
-
             TemplateApplyCalendarDialog(
                 onDismiss = {
                     showCalendarDialog = false
                     templateIdForCalendar = null
                 },
                 onApply = { selectedDates ->
-
                     scope.launch {
                         selectedDates.forEach { date ->
                             templateRepo.addTemplateToDay(

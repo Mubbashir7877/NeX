@@ -20,8 +20,10 @@ class TaskAlarmReceiver : BroadcastReceiver() {
         NotificationUtils.notifyTask(
             context = context,
             id = taskId,
-            title = "Due: $taskTitle",
-            text = "Scheduled for $label"
+
+            title = "Task due soon",
+            text = "$taskTitle is due soon ($label)"
+
         )
     }
 
