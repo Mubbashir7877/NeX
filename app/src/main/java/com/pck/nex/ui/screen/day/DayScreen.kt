@@ -127,7 +127,19 @@ fun DayScreen(
         day = repo.getOrCreate(date)
     }
 
-    val today = LocalDate.now()
+    var today by remember { mutableStateOf(LocalDate.now()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = LocalDateTime.now()
+            val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
+            val delayMs = java.time.Duration.between(now, nextMidnight).toMillis()
+            delay(delayMs)
+            today = LocalDate.now()
+            WidgetRefresher.refreshTodayWidget(context)
+        }
+    }
+
     val isPast = date.isBefore(today)
     val isToday = date == today
     val isFuture = date.isAfter(today)

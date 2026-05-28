@@ -30,8 +30,8 @@
 
         <TextView
             android:id="@+id/w_task_up"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:gravity="center"
             android:text="▲"
             android:textSize="18sp"
@@ -39,9 +39,9 @@
 
         <TextView
             android:id="@+id/w_task_down"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:layout_marginStart="8dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
             android:gravity="center"
             android:text="▼"
             android:textSize="18sp"

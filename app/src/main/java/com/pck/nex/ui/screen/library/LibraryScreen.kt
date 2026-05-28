@@ -7,9 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -220,6 +216,13 @@ fun LibraryScreen(
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (currentTab == DockTab.LIBRARY) {
+                            OutlinedButton(
+                                onClick = { multiSelectMode = true },
+                                shape = RoundedCornerShape(14.dp)
+                            ) { Text("Select") }
+
+                            Spacer(Modifier.width(8.dp))
+
                             ExposedDropdownMenuBox(
                                 expanded = expanded,
                                 onExpandedChange = { expanded = !expanded }
@@ -293,13 +296,6 @@ fun LibraryScreen(
                                     } else {
                                         onOpenDay(d.date.toString())
                                     }
-                                },
-                                onLongPress = {
-                                    if (!multiSelectMode) {
-                                        multiSelectMode = true
-                                        selectedDates.clear()
-                                    }
-                                    if (!selectedDates.contains(d.date)) selectedDates.add(d.date)
                                 }
                             )
                         }
@@ -377,8 +373,7 @@ private fun DayTile(
     taskCount: Int,
     isRestored: Boolean,
     isSelected: Boolean,
-    onTap: () -> Unit,
-    onLongPress: () -> Unit
+    onTap: () -> Unit
 ) {
     val isFuture = runCatching { LocalDate.parse(dateIso).isAfter(LocalDate.now()) }.getOrDefault(false)
 
@@ -400,18 +395,7 @@ private fun DayTile(
                 if (isSelected) Modifier.border(3.dp, Color(0xFFD32F2F), RoundedCornerShape(14.dp))
                 else Modifier
             )
-            .pointerInput(dateIso) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    val up = withTimeoutOrNull(2000L) { waitForUpOrCancellation() }
-                    if (up != null) {
-                        onTap()
-                    } else {
-                        onLongPress()
-                        waitForUpOrCancellation()
-                    }
-                }
-            }
+            .clickable { onTap() }
     ) {
         NexBackgroundCanvas(modifier = Modifier.fillMaxSize(), background = bg)
 
