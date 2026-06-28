@@ -1,5 +1,6 @@
 package com.pck.nex.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -14,9 +15,18 @@ import com.pck.nex.graphics.PatternType
 import kotlinx.coroutines.runBlocking
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Calendar
 import java.util.UUID
 
 class NeXTodayWidgetProvider : AppWidgetProvider() {
+
+    override fun onEnabled(context: Context) {
+        scheduleMidnightAlarm(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        cancelMidnightAlarm(context)
+    }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { id -> updateOne(context, appWidgetManager, id) }
@@ -43,6 +53,11 @@ class NeXTodayWidgetProvider : AppWidgetProvider() {
                 val app = context.applicationContext as NeXApp
                 runBlocking { app.dayRepo.updateBackground(today, newSeed, newType) }
                 refreshAll(context)
+            }
+
+            ACTION_MIDNIGHT_REFRESH -> {
+                refreshAll(context)
+                scheduleMidnightAlarm(context) // reschedule for next day
             }
 
             ACTION_REFRESH,
@@ -149,12 +164,55 @@ class NeXTodayWidgetProvider : AppWidgetProvider() {
         const val ACTION_REFRESH = "com.pck.nex.widget.ACTION_REFRESH"
         const val ACTION_REFRESH_BACKGROUND = "com.pck.nex.widget.ACTION_REFRESH_BACKGROUND"
         const val ACTION_WIDGET_TASK = "com.pck.nex.widget.ACTION_WIDGET_TASK"
+        const val ACTION_MIDNIGHT_REFRESH = "com.pck.nex.widget.ACTION_MIDNIGHT_REFRESH"
 
         const val EXTRA_TASK_ID = "extra_task_id"
         const val EXTRA_ACTION = "extra_action"
         const val ACTION_VALUE_TOGGLE = "toggle"
         const val ACTION_VALUE_SHIFT_UP = "shift_up"
         const val ACTION_VALUE_SHIFT_DOWN = "shift_down"
+
+        private const val MIDNIGHT_ALARM_REQ = 301
+
+        fun scheduleMidnightAlarm(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+            // Next 12:01 AM
+            val next = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 1)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                // If that moment has already passed today, move to tomorrow
+                if (timeInMillis <= System.currentTimeMillis()) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
+
+            val pi = PendingIntent.getBroadcast(
+                context,
+                MIDNIGHT_ALARM_REQ,
+                Intent(context, NeXTodayWidgetProvider::class.java).apply {
+                    action = ACTION_MIDNIGHT_REFRESH
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pi)
+        }
+
+        fun cancelMidnightAlarm(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pi = PendingIntent.getBroadcast(
+                context,
+                MIDNIGHT_ALARM_REQ,
+                Intent(context, NeXTodayWidgetProvider::class.java).apply {
+                    action = ACTION_MIDNIGHT_REFRESH
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.cancel(pi)
+        }
 
         fun handleToggle(context: Context, taskId: String) {
             val app = context.applicationContext as NeXApp
