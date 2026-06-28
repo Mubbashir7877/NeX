@@ -3,7 +3,11 @@
     "allow": [
       "Bash(xargs grep -l \"midnight\\\\|00:00\\\\|00.*:.*00\\\\|24.*hour\")",
       "Bash(xargs grep -l \"WorkManager\\\\|PeriodicWork\\\\|ExistingPeriodicWorkPolicy\")",
-      "Bash(xargs grep -l \"selectedStartDateMillis\\\\|selectedEndDateMillis\\\\|DateRange\")"
+      "Bash(xargs grep -l \"selectedStartDateMillis\\\\|selectedEndDateMillis\\\\|DateRange\")",
+      "PowerShell(Test-Path *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git push *)",
+      "Bash(git add *)"
     ]
   }
 }
