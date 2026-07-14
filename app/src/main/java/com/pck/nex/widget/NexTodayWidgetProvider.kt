@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.widget.RemoteViews
 import com.pck.nex.MainActivity
 import com.pck.nex.NeXApp
@@ -198,7 +199,20 @@ class NeXTodayWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pi)
+            try {
+                val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    am.canScheduleExactAlarms()
+                } else true
+
+                if (canExact) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pi)
+                } else {
+                    // Fallback: still schedule, just not exact (permission not granted)
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pi)
+                }
+            } catch (_: SecurityException) {
+                am.set(AlarmManager.RTC_WAKEUP, next.timeInMillis, pi)
+            }
         }
 
         fun cancelMidnightAlarm(context: Context) {
