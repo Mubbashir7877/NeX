@@ -1,6 +1,8 @@
 package com.pck.nex.ui.screen.day
 
 import android.app.TimePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -73,6 +75,7 @@ import com.pck.nex.NeXApp
 import com.pck.nex.R
 import com.pck.nex.domain.model.Day
 import com.pck.nex.domain.model.Task
+import com.pck.nex.export.DayPdfExporter
 import com.pck.nex.graphics.NexBackground
 import com.pck.nex.graphics.NexBackgroundCanvas
 import com.pck.nex.graphics.PatternType
@@ -82,7 +85,9 @@ import com.pck.nex.ui.UiColors
 import com.pck.nex.ui.uiColorsForBase
 import com.pck.nex.widget.WidgetRefresher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -252,6 +257,56 @@ fun DayScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = {
+                        val tasksToExport = localTasks.toList()
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    DayPdfExporter.export(context, date, tasksToExport)
+                                }
+                            }.onSuccess { path ->
+                                snack.showSnackbar("PDF saved to $path")
+                            }.onFailure { error ->
+                                snack.showSnackbar(error.message ?: "Could not export PDF")
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ui.buttonFill,
+                        contentColor = ui.buttonText
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Export PDF")
+                }
+
+                Button(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val text = localTasks.joinToString(". ") { it.title.trim().trimEnd('.') }
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Tasks", text))
+                        scope.launch { snack.showSnackbar("All tasks copied") }
+                    },
+                    enabled = localTasks.isNotEmpty(),
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ui.buttonFill,
+                        contentColor = ui.buttonText
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Copy all tasks")
                 }
             }
 
