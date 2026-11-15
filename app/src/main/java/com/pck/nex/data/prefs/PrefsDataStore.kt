@@ -17,6 +17,10 @@ object PrefsKeys {
 
     // Persisted content URI string for custom library background image
     val LIBRARY_BACKGROUND_URI = stringPreferencesKey("library_background_uri")
+
+    // ISO date (yyyy-MM-dd) the widget was last known to be showing; used to detect
+    // a midnight rollover that AlarmManager/broadcast missed.
+    val WIDGET_LAST_SHOWN_DATE = stringPreferencesKey("widget_last_shown_date")
 }
 
 class PrefsDataStore(private val context: Context) {
@@ -30,6 +34,10 @@ class PrefsDataStore(private val context: Context) {
 
     val libraryBackgroundUri = context.dataStore.data.map { prefs ->
         prefs[PrefsKeys.LIBRARY_BACKGROUND_URI]
+    }
+
+    val widgetLastShownDate = context.dataStore.data.map { prefs ->
+        prefs[PrefsKeys.WIDGET_LAST_SHOWN_DATE]
     }
 
     suspend fun setReminderMinuteOfDay(minute: Int) {
@@ -48,5 +56,9 @@ class PrefsDataStore(private val context: Context) {
                 prefs[PrefsKeys.LIBRARY_BACKGROUND_URI] = uri
             }
         }
+    }
+
+    suspend fun setWidgetLastShownDate(isoDate: String) {
+        context.dataStore.edit { it[PrefsKeys.WIDGET_LAST_SHOWN_DATE] = isoDate }
     }
 }

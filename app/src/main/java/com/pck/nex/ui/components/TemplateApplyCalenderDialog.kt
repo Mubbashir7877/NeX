@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,12 +73,12 @@ fun TemplateApplyCalendarDialog(
 
                                     val startDate = Instant
                                         .ofEpochMilli(startMillis)
-                                        .atZone(ZoneId.systemDefault())
+                                        .atZone(ZoneOffset.UTC)
                                         .toLocalDate()
 
                                     val endDate = Instant
                                         .ofEpochMilli(endMillis)
-                                        .atZone(ZoneId.systemDefault())
+                                        .atZone(ZoneOffset.UTC)
                                         .toLocalDate()
 
                                     val dates = mutableListOf<LocalDate>()

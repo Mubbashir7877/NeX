@@ -29,6 +29,16 @@ enum class PatternType(val id: Int) {
     ARCS(17),
     SUNBURST(18),
     LOWPOLY_LITE(19),
+    HEXAGON_GRID(20),
+    SPIRAL(21),
+    BRICKWALL(22),
+    STAR_GRID(23),
+    CORNER_FANS(24),
+    SCATTERED_LINES(25),
+    POLKA_VARIED(26),
+    CIRCUIT_TRACES(27),
+    LEAF_TILING(28),
+    NESTED_DIAMONDS(29),
 }
 
 data class NexBackground(

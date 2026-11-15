@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.pck.nex.data.prefs.PrefsDataStore
 import com.pck.nex.notifications.NotificationUtils
+import com.pck.nex.widget.WidgetRefresher
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -21,6 +22,18 @@ class TomorrowReminderWorker(
 
     override suspend fun doWork(): Result {
         val prefs = PrefsDataStore(applicationContext)
+        val today = LocalDate.now()
+
+        // Backstop widget refresh: this worker runs every 15 min no matter what
+        // (WorkManager persists across reboots/Doze without needing exact-alarm
+        // permission), so it catches any midnight rollover the AlarmManager alarm
+        // or DATE_CHANGED broadcast missed.
+        val lastShown = prefs.widgetLastShownDate.first()
+        if (lastShown != today.toString()) {
+            WidgetRefresher.refreshTodayWidget(applicationContext)
+            prefs.setWidgetLastShownDate(today.toString())
+        }
+
         val enabled = (prefs.reminderEnabled.first() == 1)
         if (!enabled) return Result.success()
 
@@ -34,7 +47,7 @@ class TomorrowReminderWorker(
         val app = applicationContext as com.pck.nex.NeXApp
         val repo = app.dayRepo
 
-        val today = LocalDate.now()
+        repo.autoArchiveOldDays(today)
 
         val tasks = repo.uncheckedTasksForToday(today)
 

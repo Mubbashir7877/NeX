@@ -8,6 +8,9 @@
     <!-- Android 12+ (S): schedule exact alarms for task due-times -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
+    <!-- Reschedule midnight widget alarm after device reboot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:name=".NeXApp"
         android:allowBackup="true"
@@ -43,10 +46,12 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.pck.nex.widget.ACTION_REFRESH" />
-                <action android:name="com.pck.nex.widget.ACTION_TOGGLE_DONE" />
+                <action android:name="com.pck.nex.widget.ACTION_REFRESH_BACKGROUND" />
+                <action android:name="com.pck.nex.widget.ACTION_WIDGET_TASK" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="android.intent.action.TIME_CHANGED" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="com.pck.nex.widget.ACTION_MIDNIGHT_REFRESH" />
             </intent-filter>
 
             <meta-data
@@ -58,6 +63,14 @@
             android:name=".widget.NeXWidgetService"
             android:permission="android.permission.BIND_REMOTEVIEWS"
             android:exported="false" />
+
+        <receiver
+            android:name=".widget.WidgetBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
 
         
