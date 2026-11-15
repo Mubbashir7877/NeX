@@ -7,11 +7,22 @@ import com.pck.nex.domain.model.Day
 import com.pck.nex.domain.model.Task
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
 
 class DayRepository(private val dao: DayDao) {
+
+    fun searchTasks(query: String): Flow<List<DayDao.TaskSearchRow>> {
+        val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return flowOf(emptyList())
+        return dao.searchableTasks().map { rows ->
+            rows.filter { row -> words.all { row.title.contains(it, ignoreCase = true) } }
+        }.flowOn(Dispatchers.Default)
+    }
 
     enum class LibrarySort {
         NEWEST_TO_OLDEST,

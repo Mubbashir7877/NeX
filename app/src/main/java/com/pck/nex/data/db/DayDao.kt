@@ -9,6 +9,20 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface DayDao {
 
+    data class TaskSearchRow(
+        val id: String,
+        val date: String,
+        val title: String,
+        val isArchived: Boolean
+    )
+
+    @Query("""
+        SELECT t.id, d.date, t.title, d.isArchived
+        FROM tasks t INNER JOIN days d ON d.date = t.dayDate
+        ORDER BY d.date DESC, t.orderIndex, t.id
+    """)
+    fun searchableTasks(): Flow<List<TaskSearchRow>>
+
     @Query("SELECT * FROM days WHERE date = :date")
     suspend fun getDay(date: String): DayEntity?
 

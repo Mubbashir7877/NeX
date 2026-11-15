@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -38,6 +41,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -46,16 +50,19 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.pck.nex.NeXApp
+import com.pck.nex.data.db.DayDao
 import com.pck.nex.data.prefs.PrefsDataStore
 import com.pck.nex.data.repo.DayRepository
 import com.pck.nex.graphics.NexBackgroundCanvas
@@ -80,6 +87,13 @@ fun LibraryScreen(
     val app = context.applicationContext as NeXApp
     var currentTab by remember { mutableStateOf(DockTab.LIBRARY) }
     val dayRepo = app.dayRepo
+    val focusManager = LocalFocusManager.current
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val searchFlow = remember(searchQuery) { dayRepo.searchTasks(searchQuery) }
+    val searchResults by searchFlow.collectAsState(initial = emptyList())
+    var restoreSearchResult by remember { mutableStateOf<DayDao.TaskSearchRow?>(null) }
+    var restoring by remember { mutableStateOf(false) }
+
 
     val scope = rememberCoroutineScope()
     val prefs = remember { PrefsDataStore(context) }
@@ -164,6 +178,7 @@ fun LibraryScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(matteGray)
+            .imePadding()
     ) {
         if (!libraryBackgroundUri.isNullOrBlank()) {
             AsyncImage(
@@ -273,33 +288,95 @@ fun LibraryScreen(
 
             when (currentTab) {
                 DockTab.LIBRARY -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 90.dp)
-                    ) {
-                        items(displayDays, key = { it.date.toString() }) { d ->
-                            val isSelected = selectedDates.contains(d.date)
-                            DayTile(
-                                dateIso = d.date.toString(),
-                                seed = d.backgroundSeed,
-                                typeId = d.backgroundType,
-                                taskCount = d.taskCount,
-                                isRestored = d.isRestored,
-                                isSelected = isSelected,
-                                onTap = {
-                                    if (multiSelectMode) {
-                                        if (isSelected) selectedDates.remove(d.date)
-                                        else selectedDates.add(d.date)
-                                    } else {
-                                        onOpenDay(d.date.toString())
+                    if (searchQuery.isNotBlank()) {
+                        Column(Modifier.fillMaxWidth().weight(1f)) {
+                            Text(
+                                "${searchResults.size} matching tasks (including archive)",
+                                color = ui.text,
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                            if (searchResults.isEmpty()) {
+                                Text("No matching tasks", color = ui.text, modifier = Modifier.padding(12.dp))
+                            }
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(bottom = 12.dp)
+                            ) {
+                                items(searchResults, key = { it.id }) { result ->
+                                    Surface(
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            if (result.isArchived) restoreSearchResult = result
+                                            else onOpenDay(result.date)
+                                        },
+                                        color = ui.fieldFill,
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                            Text(
+                                                LocalDate.parse(result.date).format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy")) +
+                                                    if (result.isArchived) " - Archived" else "",
+                                                color = ui.text.copy(alpha = 0.65f),
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(result.title, color = ui.text, style = MaterialTheme.typography.bodyLarge)
+                                        }
                                     }
                                 }
-                            )
+                            }
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(4),
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 12.dp)
+                        ) {
+                            items(displayDays, key = { it.date.toString() }) { d ->
+                                val isSelected = selectedDates.contains(d.date)
+                                DayTile(
+                                    dateIso = d.date.toString(),
+                                    seed = d.backgroundSeed,
+                                    typeId = d.backgroundType,
+                                    taskCount = d.taskCount,
+                                    isRestored = d.isRestored,
+                                    isSelected = isSelected,
+                                    onTap = {
+                                        if (multiSelectMode) {
+                                            if (isSelected) selectedDates.remove(d.date)
+                                            else selectedDates.add(d.date)
+                                        } else {
+                                            onOpenDay(d.date.toString())
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text("Search tasks") },
+                        placeholder = { Text("Search library and archive") },
+                        singleLine = true,
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                TextButton(onClick = { searchQuery = "" }) { Text("Clear") }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 80.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = ui.text,
+                            unfocusedTextColor = ui.text,
+                            focusedContainerColor = ui.fieldFill,
+                            unfocusedContainerColor = ui.fieldFill
+                        )
+                    )
                 }
                 DockTab.ARCHIVE -> {
                     ArchiveContent(ui = ui)
@@ -336,6 +413,39 @@ fun LibraryScreen(
                 onDismiss = { showSettings = false }
             )
         }
+    }
+
+    restoreSearchResult?.let { result ->
+        AlertDialog(
+            onDismissRequest = { if (!restoring) restoreSearchResult = null },
+            title = { Text("Restore archived day?") },
+            text = {
+                Text("${LocalDate.parse(result.date).format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy"))} will return to Library for 24 hours. Restore it and open Day mode?")
+            },
+            confirmButton = {
+                Button(
+                    enabled = !restoring,
+                    onClick = {
+                        restoring = true
+                        scope.launch {
+                            try {
+                                dayRepo.restoreDay(LocalDate.parse(result.date))
+                                restoreSearchResult = null
+                                onOpenDay(result.date)
+                            } catch (error: Exception) {
+                                if (error is kotlinx.coroutines.CancellationException) throw error
+                                snack.showSnackbar("Could not restore day. Please try again.")
+                            } finally {
+                                restoring = false
+                            }
+                        }
+                    }
+                ) { Text(if (restoring) "Restoring..." else "Restore and open") }
+            },
+            dismissButton = {
+                TextButton(enabled = !restoring, onClick = { restoreSearchResult = null }) { Text("Cancel") }
+            }
+        )
     }
 
     // Archive confirmation dialog
