@@ -42,12 +42,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +66,8 @@ import com.pck.nex.R
 import com.pck.nex.domain.model.Template
 import com.pck.nex.domain.model.TemplateTask
 import com.pck.nex.ui.components.TemplateApplyCalendarDialog
+import com.pck.nex.ui.components.TemplateWeeklyApplyDialog
+import com.pck.nex.widget.WidgetRefresher
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -361,7 +365,7 @@ fun TemplateLibraryScreen(
                             ) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.calender),
-                                    contentDescription = "Add to Today",
+                                    contentDescription = "Apply template",
                                     modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -827,8 +831,12 @@ fun TemplateLibraryScreen() {
         } ?: flowOf(emptyList())
     }.collectAsState(initial = emptyList())
 
-    var showCalendarDialog by remember { mutableStateOf(false) }
-    var templateIdForCalendar by remember { mutableStateOf<String?>(null) }
+    var templateToApply by rememberSaveable { mutableStateOf<String?>(null) }
+    var applyMode by rememberSaveable { mutableStateOf<TemplateApplyMode?>(null) }
+    val dismissApply = {
+        templateToApply = null
+        applyMode = null
+    }
 
     TemplateLibraryScreen(
         templates = templates,
@@ -864,34 +872,49 @@ fun TemplateLibraryScreen() {
             }
         },
         onAddToDay = { templateId ->
-            templateIdForCalendar = templateId
-            showCalendarDialog = true
+            templateToApply = templateId
         }
     )
 
-    if (showCalendarDialog) {
-        val safeTemplateId = templateIdForCalendar
-
-        if (safeTemplateId != null) {
-            TemplateApplyCalendarDialog(
-                onDismiss = {
-                    showCalendarDialog = false
-                    templateIdForCalendar = null
-                },
-                onApply = { selectedDates ->
-                    scope.launch {
-                        selectedDates.forEach { date ->
-                            templateRepo.addTemplateToDay(
-                                safeTemplateId,
-                                date
-                            )
+    templateToApply?.let { templateId ->
+        when (applyMode) {
+            null -> AlertDialog(
+                onDismissRequest = dismissApply,
+                title = { Text("Apply template") },
+                text = {
+                    Column {
+                        TextButton(onClick = { applyMode = TemplateApplyMode.DATE_RANGE }) {
+                            Text("Select date range")
+                        }
+                        TextButton(onClick = { applyMode = TemplateApplyMode.WEEKLY }) {
+                            Text("Repeat weekly")
                         }
                     }
-
-                    showCalendarDialog = false
-                    templateIdForCalendar = null
+                },
+                confirmButton = { TextButton(onClick = dismissApply) { Text("Cancel") } }
+            )
+            TemplateApplyMode.DATE_RANGE -> TemplateApplyCalendarDialog(
+                onDismiss = dismissApply,
+                onApply = { selectedDates ->
+                    dismissApply()
+                    scope.launch {
+                        templateRepo.addTemplateToDays(templateId, selectedDates)
+                        WidgetRefresher.refreshTodayWidget(context)
+                    }
+                }
+            )
+            TemplateApplyMode.WEEKLY -> TemplateWeeklyApplyDialog(
+                onDismiss = dismissApply,
+                onApply = { firstDate, weeks ->
+                    dismissApply()
+                    scope.launch {
+                        templateRepo.repeatTemplateWeekly(templateId, firstDate, weeks)
+                        WidgetRefresher.refreshTodayWidget(context)
+                    }
                 }
             )
         }
     }
 }
+
+private enum class TemplateApplyMode { DATE_RANGE, WEEKLY }

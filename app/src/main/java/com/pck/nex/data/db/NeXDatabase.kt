@@ -11,8 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TaskEntity::class,
         TemplateEntity::class,
         TemplateTaskEntity::class,
+        TemplateScheduleEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class NeXDatabase : RoomDatabase() {
@@ -20,6 +21,19 @@ abstract class NeXDatabase : RoomDatabase() {
     abstract fun templateDao(): TemplateDao
 
     companion object {
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE template_schedules (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        taskTitlesJson TEXT NOT NULL,
+                        nextEpochDay INTEGER NOT NULL,
+                        lastEpochDay INTEGER
+                    )
+                """.trimIndent())
+            }
+        }
+
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE days ADD COLUMN isArchived INTEGER NOT NULL DEFAULT 0")

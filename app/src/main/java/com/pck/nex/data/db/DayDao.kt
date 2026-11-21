@@ -4,10 +4,90 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
+import java.util.UUID
+import org.json.JSONArray
 
 @Dao
 interface DayDao {
+
+    @Transaction
+    suspend fun addTemplateTasks(dates: List<LocalDate>, titles: List<String>) {
+        for (date in dates) appendTemplateTasks(date, titles)
+    }
+
+    @Transaction
+    suspend fun scheduleTemplate(firstDate: LocalDate, weeks: Int?, titles: List<String>) {
+        require(weeks == null || weeks > 0)
+        if (titles.isEmpty()) return
+        insertTemplateSchedule(
+            TemplateScheduleEntity(
+                id = UUID.randomUUID().toString(),
+                taskTitlesJson = JSONArray(titles).toString(),
+                nextEpochDay = firstDate.toEpochDay(),
+                lastEpochDay = weeks?.let { firstDate.plusWeeks(it.toLong() - 1).toEpochDay() }
+            )
+        )
+        materializeTemplateSchedules(maxOf(firstDate, LocalDate.now().plusWeeks(1)))
+    }
+
+    @Transaction
+    suspend fun materializeTemplateSchedules(through: LocalDate) {
+        val throughDay = through.toEpochDay()
+        for (schedule in dueTemplateSchedules(throughDay)) {
+            val json = JSONArray(schedule.taskTitlesJson)
+            val titles = List(json.length()) { json.getString(it) }
+            val lastDay = minOf(throughDay, schedule.lastEpochDay ?: throughDay)
+            var next = schedule.nextEpochDay
+            while (next <= lastDay) {
+                appendTemplateTasks(LocalDate.ofEpochDay(next), titles)
+                next += 7
+            }
+            if (schedule.lastEpochDay != null && next > schedule.lastEpochDay) {
+                deleteTemplateSchedule(schedule.id)
+            } else {
+                advanceTemplateSchedule(schedule.id, next)
+            }
+        }
+    }
+
+    private suspend fun appendTemplateTasks(date: LocalDate, titles: List<String>) {
+        val key = date.toString()
+        insertDayIfMissing(DayEntity.forDate(date))
+        val startOrder = nextTaskOrder(key)
+        for ((index, title) in titles.withIndex()) {
+            upsertTask(
+                TaskEntity(
+                    id = UUID.randomUUID().toString(),
+                    dayDate = key,
+                    title = title,
+                    isDone = false,
+                    dueTime = null,
+                    orderIndex = startOrder + index
+                )
+            )
+        }
+    }
+
+    @Insert
+    suspend fun insertTemplateSchedule(schedule: TemplateScheduleEntity)
+
+    @Query("SELECT * FROM template_schedules WHERE nextEpochDay <= :through ORDER BY rowid")
+    suspend fun dueTemplateSchedules(through: Long): List<TemplateScheduleEntity>
+
+    @Query("UPDATE template_schedules SET nextEpochDay = :next WHERE id = :id")
+    suspend fun advanceTemplateSchedule(id: String, next: Long)
+
+    @Query("DELETE FROM template_schedules WHERE id = :id")
+    suspend fun deleteTemplateSchedule(id: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDayIfMissing(day: DayEntity)
+
+    @Query("SELECT COALESCE(MAX(orderIndex), -1) + 1 FROM tasks WHERE dayDate = :date")
+    suspend fun nextTaskOrder(date: String): Int
 
     data class TaskSearchRow(
         val id: String,

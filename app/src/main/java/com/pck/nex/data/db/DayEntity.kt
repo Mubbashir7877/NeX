@@ -2,6 +2,7 @@ package com.pck.nex.data.db
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import java.time.LocalDate
 
 @Entity(tableName = "days")
 data class DayEntity(
@@ -10,4 +11,11 @@ data class DayEntity(
     val backgroundType: Int,
     val isArchived: Boolean = false,
     val manuallyRestoredUntil: Long? = null
-)
+) {
+    companion object {
+        fun forDate(date: LocalDate): DayEntity {
+            val seed = date.toEpochDay() * 1103515245L + 12345L
+            return DayEntity(date.toString(), seed, (seed % 16).toInt())
+        }
+    }
+}

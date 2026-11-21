@@ -16,6 +16,15 @@ import java.util.UUID
 
 class DayRepository(private val dao: DayDao) {
 
+    suspend fun addTemplateTasks(dates: List<LocalDate>, titles: List<String>) =
+        dao.addTemplateTasks(dates, titles)
+
+    suspend fun scheduleTemplate(firstDate: LocalDate, weeks: Int?, titles: List<String>) =
+        dao.scheduleTemplate(firstDate, weeks, titles)
+
+    suspend fun materializeTemplateSchedules(through: LocalDate) =
+        dao.materializeTemplateSchedules(through)
+
     fun searchTasks(query: String): Flow<List<DayDao.TaskSearchRow>> {
         val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return flowOf(emptyList())
@@ -46,19 +55,11 @@ class DayRepository(private val dao: DayDao) {
     )
 
     suspend fun getOrCreate(date: LocalDate): Day {
+        materializeTemplateSchedules(date)
         val key = date.toString()
-        val existing = dao.getDay(key)
-
-        if (existing == null) {
-            val seed = seedForDayStart(date)
-            val type = (seed % 16).toInt()
-            dao.upsertDay(DayEntity(key, seed, type))
-            return Day(
-                date = date,
-                tasks = emptyList(),
-                backgroundSeed = seed,
-                backgroundType = type
-            )
+        val existing = dao.getDay(key) ?: DayEntity.forDate(date).let { day ->
+            dao.insertDayIfMissing(day)
+            dao.getDay(key) ?: day
         }
 
         return Day(
@@ -164,6 +165,7 @@ class DayRepository(private val dao: DayDao) {
     // -------------------------
 
     suspend fun uncheckedTasksForToday(date: LocalDate): List<Task> {
+        materializeTemplateSchedules(date)
         return dao.uncheckedTasksForDay(date.toString()).map { e ->
             Task(
                 id = UUID.fromString(e.id),
@@ -190,7 +192,4 @@ class DayRepository(private val dao: DayDao) {
         dao.setTaskOrder(tasks[swapIdx].id, aOrder)
     }
 
-    private fun seedForDayStart(date: LocalDate): Long {
-        return date.toEpochDay() * 1103515245L + 12345L
-    }
 }

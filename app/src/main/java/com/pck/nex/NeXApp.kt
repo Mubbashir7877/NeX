@@ -29,16 +29,6 @@ class NeXApp : Application() {
          * ------------------------------- */
       NotificationUtils.createChannels(this)
 
-        val work = PeriodicWorkRequestBuilder<TomorrowReminderWorker>(
-            15, TimeUnit.MINUTES
-        ).build()
-
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            TomorrowReminderWorker.UNIQUE_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            work
-        )
-
         /* -------------------------------
          * Database + Repositories
          * ------------------------------- */
@@ -47,7 +37,7 @@ class NeXApp : Application() {
             NeXDatabase::class.java,
             "nex.db"
         )
-            .addMigrations(NeXDatabase.MIGRATION_4_5)
+            .addMigrations(NeXDatabase.MIGRATION_4_5, NeXDatabase.MIGRATION_5_6)
             .fallbackToDestructiveMigration()
             .build()
 
@@ -56,6 +46,15 @@ class NeXApp : Application() {
         templateRepo = TemplateRepository(
             templateDao = db.templateDao(),
             dayRepository = dayRepo
+        )
+
+        val work = PeriodicWorkRequestBuilder<TomorrowReminderWorker>(
+            15, TimeUnit.MINUTES
+        ).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            TomorrowReminderWorker.UNIQUE_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            work
         )
     }
 }

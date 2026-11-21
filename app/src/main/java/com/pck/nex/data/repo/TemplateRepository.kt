@@ -4,10 +4,8 @@ import com.pck.nex.data.db.TemplateDao
 import com.pck.nex.data.db.TemplateEntity
 import com.pck.nex.data.db.TemplateTaskEntity
 import com.pck.nex.domain.model.Template
-import com.pck.nex.domain.model.Task
 import com.pck.nex.domain.model.TemplateTask
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.util.UUID
@@ -58,36 +56,17 @@ class TemplateRepository(
         touchTemplate(templateId)
     }
 
-    suspend fun addTemplateToDay(templateId: String, targetDate: LocalDate) {
-        // Ensure the day exists
-        val day = dayRepository.getOrCreate(targetDate)
-
-        // Fetch template tasks
-        val templateTasks = templateDao.getTemplateTasksOnce(templateId)
-            .sortedBy { it.orderIndex }
-
-        // Determine starting order index
-        val existingTasks = dayRepository
-            .tasks(targetDate)
-            .map { it.size }
-            .first()
-
-        var orderIndex = existingTasks
-
-        // Insert tasks
-        for (t in templateTasks) {
-            dayRepository.upsertTask(
-                date = targetDate,
-                task = Task(
-                    id = UUID.randomUUID(), // new task instance
-                    title = t.title,
-                    isDone = false,
-                    dueTime = null
-                ),
-                order = orderIndex++
-            )
-        }
+    suspend fun addTemplateToDays(templateId: String, dates: List<LocalDate>) {
+        dayRepository.addTemplateTasks(dates, templateTitles(templateId))
     }
+
+    suspend fun repeatTemplateWeekly(templateId: String, firstDate: LocalDate, weeks: Int?) {
+        dayRepository.scheduleTemplate(firstDate, weeks, templateTitles(templateId))
+    }
+
+    private suspend fun templateTitles(templateId: String): List<String> =
+        templateDao.getTemplateTasksOnce(templateId).sortedBy { it.orderIndex }.map { it.title }
+
     suspend fun deleteTask(taskId: String, templateId: String) {
         templateDao.deleteTemplateTask(taskId)
         touchTemplate(templateId)

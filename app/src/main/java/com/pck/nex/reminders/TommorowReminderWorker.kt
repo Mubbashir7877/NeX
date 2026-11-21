@@ -23,6 +23,9 @@ class TomorrowReminderWorker(
     override suspend fun doWork(): Result {
         val prefs = PrefsDataStore(applicationContext)
         val today = LocalDate.now()
+        val app = applicationContext as com.pck.nex.NeXApp
+        val repo = app.dayRepo
+        repo.materializeTemplateSchedules(today.plusWeeks(1))
 
         // Backstop widget refresh: this worker runs every 15 min no matter what
         // (WorkManager persists across reboots/Doze without needing exact-alarm
@@ -43,9 +46,6 @@ class TomorrowReminderWorker(
 
         // Only run AFTER configured time
         if (minutesNow < minuteOfDay) return Result.success()
-
-        val app = applicationContext as com.pck.nex.NeXApp
-        val repo = app.dayRepo
 
         repo.autoArchiveOldDays(today)
 
